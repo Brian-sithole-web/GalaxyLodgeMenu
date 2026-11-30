@@ -1,11 +1,8 @@
-import { SectionPlaceholder } from "@/components/admin/SectionPlaceholder";
+import { LocalizedSection } from "@/components/i18n/LocalizedSection";
 
 /** Page in src/app/portal/orders. Placeholder for live orders until that step is built. */
 export default function OrdersPage() {
   return (
-    <SectionPlaceholder
-      sectionName="Orders"
-      summary="Incoming dine-in, pickup, and delivery orders will show here."
-    />
+    <LocalizedSection titleKey="navOrders" summaryKey="ordersSummary" />
   );
 }

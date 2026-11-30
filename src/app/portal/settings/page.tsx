@@ -1,11 +1,8 @@
-import { SectionPlaceholder } from "@/components/admin/SectionPlaceholder";
+import { LocalizedSection } from "@/components/i18n/LocalizedSection";
 
 /** Page in src/app/portal/settings. Placeholder for restaurant settings. */
 export default function SettingsPage() {
   return (
-    <SectionPlaceholder
-      sectionName="Settings"
-      summary="Restaurant profile, languages, and billing will be set here."
-    />
+    <LocalizedSection titleKey="navSettings" summaryKey="settingsSummary" />
   );
 }

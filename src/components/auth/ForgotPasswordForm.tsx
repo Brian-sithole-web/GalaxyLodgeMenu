@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
+import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { isValidEmailAddress } from "@/lib/emailAddress";
 
 /**
@@ -9,6 +10,7 @@ import { isValidEmailAddress } from "@/lib/emailAddress";
  * Collects an email for a password reset. Mail is not sent until an email service is connected.
  */
 export function ForgotPasswordForm() {
+  const { t } = useLanguage();
   const [emailAddress, setEmailAddress] = useState("");
   const [emailError, setEmailError] = useState("");
   const [statusMessage, setStatusMessage] = useState("");
@@ -17,24 +19,24 @@ export function ForgotPasswordForm() {
   function handleSubmit(submitEvent: FormEvent<HTMLFormElement>) {
     submitEvent.preventDefault();
     if (!isValidEmailAddress(emailAddress)) {
-      setEmailError("Enter a valid email address.");
+      setEmailError(t("enterValidEmail"));
       setStatusMessage("");
       return;
     }
 
     setEmailError("");
-    setStatusMessage("If this email is registered, a reset link will be sent once mail is connected.");
+    setStatusMessage(t("resetSent"));
   }
 
   return (
     <form className="auth-form" onSubmit={handleSubmit} noValidate>
       <p className="auth-copy">
-        Enter the email on your account. We will send a reset link when mail is connected.
+        {t("resetCopy")}
       </p>
 
       <div className="field">
         <label className="field-label" htmlFor="reset-email">
-          Email <span className="required-mark">*</span>
+          {t("email")} <span className="required-mark">*</span>
         </label>
         <input
           id="reset-email"
@@ -49,14 +51,14 @@ export function ForgotPasswordForm() {
       </div>
 
       <button type="submit" className="primary-button">
-        Send reset link
+        {t("sendResetLink")}
       </button>
 
       {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
 
       <div className="auth-links">
         <Link href="/login" className="back-link">
-          Back
+          {t("back")}
         </Link>
       </div>
     </form>

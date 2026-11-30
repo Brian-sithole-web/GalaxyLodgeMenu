@@ -1,3 +1,7 @@
+"use client";
+
+import { useLanguage } from "@/components/i18n/LanguageProvider";
+
 type GoogleContinueButtonProps = {
   onGoogleContinue: () => void;
 };
@@ -8,10 +12,12 @@ type GoogleContinueButtonProps = {
  * The click handler lives in the parent because sign-in is not connected yet.
  */
 export function GoogleContinueButton({ onGoogleContinue }: GoogleContinueButtonProps) {
+  const { t } = useLanguage();
+
   return (
     <button type="button" className="google-button" onClick={onGoogleContinue}>
       <GoogleMark />
-      Continue With Google
+      {t("continueWithGoogle")}
     </button>
   );
 }

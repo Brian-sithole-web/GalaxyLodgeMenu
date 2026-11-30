@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { ModifierEditor } from "@/components/menus/ModifierEditor";
 import {
   duplicateLodgeMenu,
@@ -19,6 +20,7 @@ type MenuBoardTab = "menus" | "modifiers" | "archive";
  * The Menus area: menu cards, modifier groups, and the archive.
  */
 export function MenuBoard() {
+  const { t } = useLanguage();
   const [catalog, setCatalog] = useState<MenuCatalog | null>(null);
   const [activeTab, setActiveTab] = useState<MenuBoardTab>("menus");
   const [creatingMenu, setCreatingMenu] = useState(false);
@@ -40,7 +42,7 @@ export function MenuBoard() {
   /** Event handler. Creates a menu from a name and description. */
   function handleCreateMenu() {
     if (!menuName.trim() || !catalog) {
-      setFormError("Enter a menu name.");
+      setFormError(t("enterMenuName"));
       return;
     }
     const lodgeMenu: LodgeMenu = {
@@ -61,7 +63,7 @@ export function MenuBoard() {
   /** Event handler. Updates the name and description of an existing menu. */
   function handleSaveMenuDetails() {
     if (!catalog || !editingMenu || !menuName.trim()) {
-      setFormError("Enter a menu name.");
+      setFormError(t("enterMenuName"));
       return;
     }
     saveCatalog({
@@ -126,9 +128,9 @@ export function MenuBoard() {
         <div className="tab-row" role="tablist">
           {(
             [
-              ["menus", "Menus"],
-              ["modifiers", "Modifiers"],
-              ["archive", "Archive"],
+              ["menus", "menusTab"],
+              ["modifiers", "modifiersTab"],
+              ["archive", "archiveTab"],
             ] as const
           ).map(([tab, label]) => (
             <button
@@ -137,7 +139,7 @@ export function MenuBoard() {
               className={activeTab === tab ? "tab-button active" : "tab-button"}
               onClick={() => setActiveTab(tab)}
             >
-              {label}
+              {t(label)}
             </button>
           ))}
         </div>
@@ -152,7 +154,7 @@ export function MenuBoard() {
               setFormError("");
             }}
           >
-            + Add New
+            {t("addNew")}
           </button>
         ) : null}
       </div>
@@ -164,12 +166,12 @@ export function MenuBoard() {
               <div className="menu-summary-top">
                 <div>
                   <h2>{menu.name}</h2>
-                  <p>{menu.description || "No description yet."}</p>
+                  <p>{menu.description || t("noDescription")}</p>
                 </div>
                 <button
                   type="button"
                   className="icon-button"
-                  aria-label={`Actions for ${menu.name}`}
+                  aria-label={t("actionsFor", { name: menu.name })}
                   onClick={() => setOpenActionMenuId(openActionMenuId === menu.id ? "" : menu.id)}
                 >
                   ⋮
@@ -177,23 +179,28 @@ export function MenuBoard() {
                 {openActionMenuId === menu.id ? (
                   <div className="action-menu">
                     <button type="button" onClick={() => openEdit(menu)}>
-                      Edit
+                      {t("edit")}
                     </button>
                     <button type="button" onClick={() => handleDuplicate(menu)}>
-                      Duplicate
+                      {t("duplicate")}
                     </button>
                     <button type="button" onClick={() => handleArchive(menu)}>
-                      Delete
+                      {t("delete")}
                     </button>
                   </div>
                 ) : null}
               </div>
               <p className="muted-label">
-                {menu.categories.length} categories · {menu.categories.reduce((count, category) => count + category.items.length, 0)} items
+                {t("categoryItemCount", {
+                  categories: menu.categories.length,
+                  items: menu.categories.reduce((count, category) => count + category.items.length, 0),
+                })}
               </p>
-              {menu.linkedStoreName ? <span className="connected-tag">Connected · {menu.linkedStoreName}</span> : null}
+              {menu.linkedStoreName ? (
+                <span className="connected-tag">{t("connected", { store: menu.linkedStoreName })}</span>
+              ) : null}
               <Link className="secondary-button" href={`/portal/menus/${menu.id}/menu-editor`}>
-                Open editor
+                {t("openEditor")}
               </Link>
             </article>
           ))}
@@ -223,13 +230,13 @@ export function MenuBoard() {
 
       {activeTab === "archive" ? (
         <div className="menu-card-grid">
-          {catalog.archivedMenus.length === 0 ? <p className="muted-label">No archived menus.</p> : null}
+          {catalog.archivedMenus.length === 0 ? <p className="muted-label">{t("noArchived")}</p> : null}
           {catalog.archivedMenus.map((menu) => (
             <article key={menu.id} className="menu-summary-card">
               <h2>{menu.name}</h2>
               <p>{menu.description}</p>
               <button type="button" className="secondary-button" onClick={() => handleRestore(menu)}>
-                Restore
+                {t("restore")}
               </button>
             </article>
           ))}
@@ -240,14 +247,14 @@ export function MenuBoard() {
         <div className="dialog-backdrop" role="presentation">
           <section className="dialog-card" role="dialog" aria-labelledby="menu-dialog-title">
             <header className="dialog-header">
-              <h2 id="menu-dialog-title">{editingMenu ? "Edit menu" : "Start from scratch"}</h2>
+              <h2 id="menu-dialog-title">{editingMenu ? t("editMenu") : t("startFromScratch")}</h2>
             </header>
             <div className="dialog-body">
               {!editingMenu ? (
-                <p className="muted-label">Excel import will be added later. Enter the menu by hand for now.</p>
+                <p className="muted-label">{t("excelLater")}</p>
               ) : null}
               <label className="field-label" htmlFor="menu-name">
-                Menu name <span className="required-mark">*</span>
+                {t("menuName")} <span className="required-mark">*</span>
               </label>
               <input
                 id="menu-name"
@@ -256,7 +263,7 @@ export function MenuBoard() {
                 onChange={(changeEvent) => setMenuName(changeEvent.target.value)}
               />
               <label className="field-label" htmlFor="menu-description">
-                Description
+                {t("description")}
               </label>
               <textarea
                 id="menu-description"
@@ -275,14 +282,14 @@ export function MenuBoard() {
                   setEditingMenu(null);
                 }}
               >
-                Cancel
+                {t("cancel")}
               </button>
               <button
                 type="button"
                 className="primary-button narrow"
                 onClick={editingMenu ? handleSaveMenuDetails : handleCreateMenu}
               >
-                Save
+                {t("save")}
               </button>
             </footer>
           </section>

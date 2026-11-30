@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { useLanguage } from "@/components/i18n/LanguageProvider";
+import { translateCatalogPhrase } from "@/lib/i18n/translations";
 import type { ModifierGroup, ModifierOption, LodgeMenu } from "@/lib/menuCatalog";
 import { createMenuRecordId } from "@/lib/menuCatalog";
 
@@ -14,6 +16,7 @@ type ModifierEditorProps = {
  * Edits add-on groups for one menu. Item-level groups override these on a single dish.
  */
 export function ModifierEditor({ menu, onMenuChange }: ModifierEditorProps) {
+  const { t } = useLanguage();
   const [groupName, setGroupName] = useState("");
   const [requirement, setRequirement] = useState<"optional" | "required">("optional");
   const [optionName, setOptionName] = useState("");
@@ -69,12 +72,12 @@ export function ModifierEditor({ menu, onMenuChange }: ModifierEditorProps) {
   return (
     <div className="modifier-editor">
       <ul className="modifier-list">
-        {menu.modifierGroups.length === 0 ? <li className="empty-row">No modifier groups yet.</li> : null}
+        {menu.modifierGroups.length === 0 ? <li className="empty-row">{t("noModifierGroups")}</li> : null}
         {menu.modifierGroups.map((modifierGroup) => (
           <li key={modifierGroup.id} className="modifier-card">
             <div>
               <strong>{modifierGroup.name}</strong>
-              <span className="muted-label">{modifierGroup.requirement}</span>
+              <span className="muted-label">{translateCatalogPhrase(modifierGroup.requirement, t)}</span>
               <p>
                 {modifierGroup.options
                   .map((option) => `${option.name} (R ${option.price})`)
@@ -82,16 +85,16 @@ export function ModifierEditor({ menu, onMenuChange }: ModifierEditorProps) {
               </p>
             </div>
             <button type="button" className="text-button danger" onClick={() => deleteModifierGroup(modifierGroup.id)}>
-              Delete
+              {t("delete")}
             </button>
           </li>
         ))}
       </ul>
 
       <div className="stack-form">
-        <h3>Add modifier group</h3>
+        <h3>{t("addModifierGroup")}</h3>
         <label className="field-label" htmlFor={`modifier-name-${menu.id}`}>
-          Group name
+          {t("groupName")}
         </label>
         <input
           id={`modifier-name-${menu.id}`}
@@ -100,7 +103,7 @@ export function ModifierEditor({ menu, onMenuChange }: ModifierEditorProps) {
           onChange={(changeEvent) => setGroupName(changeEvent.target.value)}
         />
         <label className="field-label" htmlFor={`modifier-requirement-${menu.id}`}>
-          Requirement
+          {t("requirement")}
         </label>
         <select
           id={`modifier-requirement-${menu.id}`}
@@ -108,31 +111,31 @@ export function ModifierEditor({ menu, onMenuChange }: ModifierEditorProps) {
           value={requirement}
           onChange={(changeEvent) => setRequirement(changeEvent.target.value as "optional" | "required")}
         >
-          <option value="optional">Optional</option>
-          <option value="required">Required</option>
+          <option value="optional">{t("optional")}</option>
+          <option value="required">{t("required")}</option>
         </select>
         <div className="inline-fields">
           <input
             className="field-input"
-            placeholder="Option name"
+            placeholder={t("optionName")}
             value={optionName}
             onChange={(changeEvent) => setOptionName(changeEvent.target.value)}
           />
           <input
             className="field-input"
-            placeholder="Price"
+            placeholder={t("price")}
             value={optionPrice}
             onChange={(changeEvent) => setOptionPrice(changeEvent.target.value)}
           />
           <button type="button" className="secondary-button" onClick={addDraftOption}>
-            Add option
+            {t("addOption")}
           </button>
         </div>
         {draftOptions.length > 0 ? (
           <p className="muted-label">{draftOptions.map((option) => option.name).join(", ")}</p>
         ) : null}
         <button type="button" className="primary-button narrow" onClick={saveModifierGroup}>
-          Save group
+          {t("saveGroup")}
         </button>
       </div>
     </div>

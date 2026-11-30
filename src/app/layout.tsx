@@ -1,10 +1,17 @@
 import type { Metadata } from "next";
-import { Roboto } from "next/font/google";
+import { Noto_Sans_Arabic, Roboto } from "next/font/google";
+import { LanguageProvider } from "@/components/i18n/LanguageProvider";
 import "./globals.css";
 
 const roboto = Roboto({
   weight: ["400", "500", "700"],
   subsets: ["latin"],
+});
+
+const arabic = Noto_Sans_Arabic({
+  weight: ["400", "500", "700"],
+  subsets: ["arabic"],
+  variable: "--font-arabic",
 });
 
 export const metadata: Metadata = {
@@ -18,8 +25,10 @@ export const metadata: Metadata = {
  */
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
-      <body className={roboto.className}>{children}</body>
+    <html lang="en" className={arabic.variable}>
+      <body className={roboto.className}>
+        <LanguageProvider>{children}</LanguageProvider>
+      </body>
     </html>
   );
 }

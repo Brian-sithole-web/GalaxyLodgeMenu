@@ -6,6 +6,7 @@ import { useState, type FormEvent } from "react";
 import { GoogleContinueButton } from "@/components/auth/GoogleContinueButton";
 import { PasswordField } from "@/components/auth/PasswordField";
 import { RobotCheck } from "@/components/auth/RobotCheck";
+import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { isValidEmailAddress } from "@/lib/emailAddress";
 import { saveLodgeSession } from "@/lib/lodgeSession";
 
@@ -15,6 +16,7 @@ import { saveLodgeSession } from "@/lib/lodgeSession";
  */
 export function RegisterForm() {
   const router = useRouter();
+  const { t } = useLanguage();
   const [emailAddress, setEmailAddress] = useState("");
   const [passwordValue, setPasswordValue] = useState("");
   const [acceptedTerms, setAcceptedTerms] = useState(false);
@@ -27,7 +29,7 @@ export function RegisterForm() {
 
   /** Event handler. Google sign-up is visible, but not connected. */
   function handleGoogleContinue() {
-    setStatusMessage("Google sign-up will be connected in a later step.");
+    setStatusMessage(t("googleSignUpLater"));
   }
 
   /** Event handler. Checks the sign-up fields, then opens the portal with this email. */
@@ -35,11 +37,10 @@ export function RegisterForm() {
     submitEvent.preventDefault();
     setStatusMessage("");
 
-    const nextEmailError = isValidEmailAddress(emailAddress) ? "" : "Enter a valid email address.";
-    const nextPasswordError =
-      passwordValue.trim().length >= 8 ? "" : "Use at least 8 characters.";
-    const nextTermsError = acceptedTerms ? "" : "Agree to the Terms of Use to continue.";
-    const nextRobotError = robotConfirmed ? "" : "Confirm you are not a robot.";
+    const nextEmailError = isValidEmailAddress(emailAddress) ? "" : t("enterValidEmail");
+    const nextPasswordError = passwordValue.trim().length >= 8 ? "" : t("passwordTooShort");
+    const nextTermsError = acceptedTerms ? "" : t("agreeTerms");
+    const nextRobotError = robotConfirmed ? "" : t("confirmRobot");
 
     setEmailError(nextEmailError);
     setPasswordError(nextPasswordError);
@@ -60,12 +61,12 @@ export function RegisterForm() {
       {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
 
       <div className="or-divider">
-        <span>or</span>
+        <span>{t("or")}</span>
       </div>
 
       <div className="field">
         <label className="field-label" htmlFor="register-email">
-          Email <span className="required-mark">*</span>
+          {t("email")} <span className="required-mark">*</span>
         </label>
         <input
           id="register-email"
@@ -81,7 +82,7 @@ export function RegisterForm() {
 
       <PasswordField
         fieldId="register-password"
-        label="Password"
+        label={t("password")}
         required
         passwordValue={passwordValue}
         autoComplete="new-password"
@@ -96,7 +97,7 @@ export function RegisterForm() {
           onChange={(changeEvent) => setAcceptedTerms(changeEvent.target.checked)}
         />
         <span>
-          By creating an account you agree to our <Link href="/terms">Terms of Use</Link>
+          {t("agreeAccount")} <Link href="/terms">{t("termsOfUse")}</Link>
         </span>
       </label>
       {termsError ? <p className="field-error field-error-tight">{termsError}</p> : null}
@@ -105,15 +106,15 @@ export function RegisterForm() {
       {robotError ? <p className="field-error field-error-tight">{robotError}</p> : null}
 
       <button type="submit" className="primary-button">
-        Get Started
+        {t("getStarted")}
       </button>
 
       <div className="auth-links">
         <p className="auth-prompt">
-          Already have an account? <Link href="/login">Login</Link>
+          {t("alreadyHaveAccount")} <Link href="/login">{t("login")}</Link>
         </p>
         <Link href="/login" className="back-link">
-          Back
+          {t("back")}
         </Link>
       </div>
     </form>

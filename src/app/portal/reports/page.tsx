@@ -1,11 +1,8 @@
-import { SectionPlaceholder } from "@/components/admin/SectionPlaceholder";
+import { LocalizedSection } from "@/components/i18n/LocalizedSection";
 
 /** Page in src/app/portal/reports. Placeholder for sales reports. */
 export default function ReportsPage() {
   return (
-    <SectionPlaceholder
-      sectionName="Reports"
-      summary="Sales, popular dishes, and feedback reports will show here."
-    />
+    <LocalizedSection titleKey="navReports" summaryKey="reportsSummary" />
   );
 }

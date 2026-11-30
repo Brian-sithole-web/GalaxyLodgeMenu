@@ -6,6 +6,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { GoogleContinueButton } from "@/components/auth/GoogleContinueButton";
 import { PasswordField } from "@/components/auth/PasswordField";
 import { RobotCheck } from "@/components/auth/RobotCheck";
+import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { isValidEmailAddress } from "@/lib/emailAddress";
 import {
   forgetRememberedEmailAddress,
@@ -21,6 +22,7 @@ import {
  */
 export function LoginForm() {
   const router = useRouter();
+  const { t } = useLanguage();
   const [emailAddress, setEmailAddress] = useState("");
   const [passwordValue, setPasswordValue] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
@@ -40,7 +42,7 @@ export function LoginForm() {
 
   /** Event handler. Google sign-in is visible, but not connected. */
   function handleGoogleContinue() {
-    setStatusMessage("Google sign-in will be connected in a later step.");
+    setStatusMessage(t("googleSignInLater"));
   }
 
   /** Event handler. Checks the fields, then saves the email and opens the portal. */
@@ -48,9 +50,9 @@ export function LoginForm() {
     submitEvent.preventDefault();
     setStatusMessage("");
 
-    const nextEmailError = isValidEmailAddress(emailAddress) ? "" : "Enter a valid email address.";
-    const nextPasswordError = passwordValue.trim() ? "" : "Enter your password.";
-    const nextRobotError = robotConfirmed ? "" : "Confirm you are not a robot.";
+    const nextEmailError = isValidEmailAddress(emailAddress) ? "" : t("enterValidEmail");
+    const nextPasswordError = passwordValue.trim() ? "" : t("enterPassword");
+    const nextRobotError = robotConfirmed ? "" : t("confirmRobot");
 
     setEmailError(nextEmailError);
     setPasswordError(nextPasswordError);
@@ -77,12 +79,12 @@ export function LoginForm() {
       {statusMessage ? <p className="status-message">{statusMessage}</p> : null}
 
       <div className="or-divider">
-        <span>or</span>
+        <span>{t("or")}</span>
       </div>
 
       <div className="field">
         <label className="field-label" htmlFor="email-address">
-          Email <span className="required-mark">*</span>
+          {t("email")} <span className="required-mark">*</span>
         </label>
         <input
           id="email-address"
@@ -98,7 +100,7 @@ export function LoginForm() {
 
       <PasswordField
         fieldId="password"
-        label="Password"
+        label={t("password")}
         passwordValue={passwordValue}
         autoComplete="current-password"
         onPasswordChange={setPasswordValue}
@@ -111,20 +113,20 @@ export function LoginForm() {
           checked={rememberMe}
           onChange={(changeEvent) => setRememberMe(changeEvent.target.checked)}
         />
-        Remember
+        {t("remember")}
       </label>
 
       <RobotCheck robotConfirmed={robotConfirmed} onRobotConfirmedChange={setRobotConfirmed} />
       {robotError ? <p className="field-error field-error-tight">{robotError}</p> : null}
 
       <button type="submit" className="primary-button">
-        Sign In
+        {t("signIn")}
       </button>
 
       <div className="auth-links">
-        <Link href="/forgot-password">Forgot password?</Link>
+        <Link href="/forgot-password">{t("forgotPassword")}</Link>
         <p className="auth-prompt">
-          Don&apos;t have an account? <Link href="/register">Sign Up</Link>
+          {t("noAccount")} <Link href="/register">{t("signUp")}</Link>
         </p>
       </div>
     </form>

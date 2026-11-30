@@ -1,6 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { useLanguage } from "@/components/i18n/LanguageProvider";
+import type { MessageKey } from "@/lib/i18n/englishMessages";
+import { translateCatalogPhrase } from "@/lib/i18n/translations";
 import {
   ingredientWarnings,
   itemLabels,
@@ -20,11 +23,19 @@ type ItemDialogProps = {
 const itemTabs = ["Item information", "Price options", "Modifier options", "Localize"] as const;
 type ItemTab = (typeof itemTabs)[number];
 
+const itemTabLabels: Record<ItemTab, MessageKey> = {
+  "Item information": "itemInformation",
+  "Price options": "priceOptions",
+  "Modifier options": "modifierOptions",
+  Localize: "localizeTab",
+};
+
 /**
  * Dialog in src/components/menus.
  * The four tabs used when a dish is added or edited.
  */
 export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialogProps) {
+  const { t } = useLanguage();
   const [draftItem, setDraftItem] = useState(item);
   const [activeTab, setActiveTab] = useState<ItemTab>("Item information");
   const [formError, setFormError] = useState("");
@@ -41,13 +52,13 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
   /** Event handler. Requires a name and at least one price, then returns the dish to the editor. */
   function handleSave() {
     if (!draftItem.name.trim()) {
-      setFormError("Enter the item name.");
+      setFormError(t("enterItemName"));
       setActiveTab("Item information");
       return;
     }
     const pricedOptions = draftItem.prices.filter((price) => price.amount.trim());
     if (pricedOptions.length === 0) {
-      setFormError("Add at least one price.");
+      setFormError(t("addPriceRequired"));
       setActiveTab("Price options");
       return;
     }
@@ -58,7 +69,7 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
     <div className="dialog-backdrop" role="presentation">
       <section className="dialog-card wide" role="dialog" aria-labelledby="item-dialog-title">
         <header className="dialog-header">
-          <h2 id="item-dialog-title">{item.name ? "Edit item" : "Add item"}</h2>
+          <h2 id="item-dialog-title">{item.name ? t("editItem") : t("addItem")}</h2>
           <button type="button" className="text-button" onClick={onCancel}>
             Close
           </button>
@@ -73,7 +84,7 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
               className={activeTab === tab ? "tab-button active" : "tab-button"}
               onClick={() => setActiveTab(tab)}
             >
-              {tab}
+              {t(itemTabLabels[tab])}
             </button>
           ))}
         </div>
@@ -81,7 +92,7 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
         {activeTab === "Item information" ? (
           <div className="dialog-body">
             <label className="field-label" htmlFor="item-name">
-              Name <span className="required-mark">*</span>
+              {t("name")} <span className="required-mark">*</span>
             </label>
             <input
               id="item-name"
@@ -90,7 +101,7 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
               onChange={(changeEvent) => updateDraftItem({ name: changeEvent.target.value })}
             />
             <label className="field-label" htmlFor="item-description">
-              Description
+              {t("description")}
             </label>
             <textarea
               id="item-description"
@@ -98,7 +109,7 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
               value={draftItem.description}
               onChange={(changeEvent) => updateDraftItem({ description: changeEvent.target.value })}
             />
-            <p className="field-label">Labels</p>
+            <p className="field-label">{t("labels")}</p>
             <div className="choice-row">
               {itemLabels.map((label) => (
                 <label key={label} className="choice-chip">
@@ -107,11 +118,11 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
                     checked={draftItem.labels.includes(label)}
                     onChange={() => updateDraftItem({ labels: toggleValue(draftItem.labels, label) })}
                   />
-                  {label}
+                  {translateCatalogPhrase(label, t)}
                 </label>
               ))}
             </div>
-            <p className="field-label">Show for</p>
+            <p className="field-label">{t("showFor")}</p>
             <div className="choice-row">
               {serviceModes.map((serviceMode) => (
                 <label key={serviceMode} className="choice-chip">
@@ -122,31 +133,31 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
                       updateDraftItem({ serviceModes: toggleValue(draftItem.serviceModes, serviceMode) })
                     }
                   />
-                  {serviceMode}
+                  {translateCatalogPhrase(serviceMode, t)}
                 </label>
               ))}
             </div>
             <div className="inline-fields">
               <input
                 className="field-input"
-                placeholder="Size"
+                placeholder={t("size")}
                 value={draftItem.size}
                 onChange={(changeEvent) => updateDraftItem({ size: changeEvent.target.value })}
               />
               <input
                 className="field-input"
-                placeholder="Unit"
+                placeholder={t("unit")}
                 value={draftItem.unit}
                 onChange={(changeEvent) => updateDraftItem({ unit: changeEvent.target.value })}
               />
               <input
                 className="field-input"
-                placeholder="Prep minutes"
+                placeholder={t("prepMinutes")}
                 value={draftItem.prepTimeMinutes}
                 onChange={(changeEvent) => updateDraftItem({ prepTimeMinutes: changeEvent.target.value })}
               />
             </div>
-            <p className="field-label">Ingredient warnings</p>
+            <p className="field-label">{t("ingredientWarningsLabel")}</p>
             <div className="choice-row">
               {ingredientWarnings.map((warning) => (
                 <label key={warning} className="choice-chip">
@@ -159,7 +170,7 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
                       })
                     }
                   />
-                  {warning}
+                  {translateCatalogPhrase(warning, t)}
                 </label>
               ))}
             </div>
@@ -169,7 +180,7 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
                 checked={draftItem.featured}
                 onChange={(changeEvent) => updateDraftItem({ featured: changeEvent.target.checked })}
               />
-              Featured on the homepage
+              {t("featuredHome")}
             </label>
             <label className="remember-row">
               <input
@@ -177,7 +188,7 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
                 checked={draftItem.soldOut}
                 onChange={(changeEvent) => updateDraftItem({ soldOut: changeEvent.target.checked })}
               />
-              Sold out
+              {t("soldOut")}
             </label>
             <label className="remember-row">
               <input
@@ -185,7 +196,7 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
                 checked={draftItem.visible}
                 onChange={(changeEvent) => updateDraftItem({ visible: changeEvent.target.checked })}
               />
-              Visible to guests
+              {t("visibleGuests")}
             </label>
           </div>
         ) : null}
@@ -196,7 +207,7 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
               <div key={price.id} className="inline-fields">
                 <input
                   className="field-input"
-                  placeholder="Label"
+                  placeholder={t("priceLabel")}
                   value={price.label}
                   onChange={(changeEvent) =>
                     updateDraftItem({
@@ -208,7 +219,7 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
                 />
                 <input
                   className="field-input"
-                  placeholder="Amount"
+                  placeholder={t("amount")}
                   value={price.amount}
                   onChange={(changeEvent) =>
                     updateDraftItem({
@@ -227,7 +238,7 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
                     })
                   }
                 >
-                  Remove
+                  {t("remove")}
                 </button>
               </div>
             ))}
@@ -240,7 +251,7 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
                 })
               }
             >
-              Add price
+              {t("addPrice")}
             </button>
           </div>
         ) : null}
@@ -248,9 +259,9 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
         {activeTab === "Modifier options" ? (
           <div className="dialog-body">
             <p className="muted-label">
-              Choices here replace the modifier groups set on the category.
+              {t("modifierReplace")}
             </p>
-            {modifierGroups.length === 0 ? <p>Create a modifier group first.</p> : null}
+            {modifierGroups.length === 0 ? <p>{t("createModifierFirst")}</p> : null}
             {modifierGroups.map((modifierGroup) => (
               <label key={modifierGroup.id} className="remember-row">
                 <input
@@ -271,7 +282,7 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
         {activeTab === "Localize" ? (
           <div className="dialog-body">
             <label className="field-label" htmlFor="localized-name">
-              Translated name
+              {t("translatedName")}
             </label>
             <input
               id="localized-name"
@@ -280,7 +291,7 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
               onChange={(changeEvent) => updateDraftItem({ localizedName: changeEvent.target.value })}
             />
             <label className="field-label" htmlFor="localized-description">
-              Translated description
+              {t("translatedDescription")}
             </label>
             <textarea
               id="localized-description"
@@ -294,10 +305,10 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
         {formError ? <p className="field-error">{formError}</p> : null}
         <footer className="dialog-footer">
           <button type="button" className="text-button" onClick={onCancel}>
-            Cancel
+            {t("cancel")}
           </button>
           <button type="button" className="primary-button narrow" onClick={handleSave}>
-            Save
+            {t("save")}
           </button>
         </footer>
       </section>

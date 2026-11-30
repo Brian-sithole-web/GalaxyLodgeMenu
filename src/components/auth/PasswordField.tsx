@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useLanguage } from "@/components/i18n/LanguageProvider";
 
 type PasswordFieldProps = {
   fieldId: string;
@@ -23,6 +24,7 @@ export function PasswordField({
   required = false,
   onPasswordChange,
 }: PasswordFieldProps) {
+  const { t } = useLanguage();
   const [passwordVisible, setPasswordVisible] = useState(false);
 
   /** Event handler. Switches the field between hidden and visible text. */
@@ -48,7 +50,7 @@ export function PasswordField({
         <button
           type="button"
           className="password-toggle"
-          aria-label="toggle password visibility"
+          aria-label={passwordVisible ? t("hidePassword") : t("showPassword")}
           onClick={togglePasswordVisibility}
         >
           {passwordVisible ? <EyeOffIcon /> : <EyeIcon />}

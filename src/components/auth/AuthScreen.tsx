@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { GalaxyLogo } from "@/components/brand/GalaxyLogo";
+import { LanguageMenu } from "@/components/i18n/LanguageMenu";
 
 type AuthScreenProps = {
   children: ReactNode;
@@ -14,6 +15,9 @@ type AuthScreenProps = {
 export function AuthScreen({ children }: AuthScreenProps) {
   return (
     <main className="auth-screen">
+      <div className="auth-language">
+        <LanguageMenu />
+      </div>
       <section className="auth-card">
         <div className="auth-logo">
           <GalaxyLogo />

@@ -1,63 +1,489 @@
 "use client";
 
-import Link from "next/link";
-import { useEffect, useState } from "react";
-import { readMenuCatalog, type MenuCatalog } from "@/lib/menuCatalog";
+import { useEffect, useId, useRef, useState } from "react";
+import { useLanguage } from "@/components/i18n/LanguageProvider";
+import { readLodgeSession } from "@/lib/lodgeSession";
+
+type ReportPeriod = "today" | "week" | "month";
+
+const reportPeriods: { id: ReportPeriod; labelKey: "today" | "week" | "month" }[] = [
+  { id: "today", labelKey: "today" },
+  { id: "week", labelKey: "week" },
+  { id: "month", labelKey: "month" },
+];
 
 /**
  * Client screen in src/components/portal.
- * The first page inside the admin. Counts come from the menu catalog saved in this browser.
+ * The signed-in dashboard. The top strip is the welcome, the period switch, and the summary totals.
+ * The chart row under it is Total Orders, QR Scan Count, and Most Sold Foods.
+ * Order, revenue, customer, and feedback totals are zero until those records exist.
  */
 export function PortalHome() {
-  const [catalog, setCatalog] = useState<MenuCatalog | null>(null);
+  const [reportPeriod, setReportPeriod] = useState<ReportPeriod>("month");
+  const [dateRangeLabel, setDateRangeLabel] = useState(() => formatReportRange("month", new Date()));
+  const { t } = useLanguage();
+  const [greetingName, setGreetingName] = useState("");
 
   useEffect(() => {
-    setCatalog(readMenuCatalog());
+    const session = readLodgeSession();
+    setGreetingName(session ? nameFromEmailAddress(session.emailAddress) : "there");
   }, []);
 
-  const menuCount = catalog?.menus.length ?? 0;
-  const categoryCount = catalog?.menus.reduce((count, menu) => count + menu.categories.length, 0) ?? 0;
-  const itemCount =
-    catalog?.menus.reduce(
-      (count, menu) => count + menu.categories.reduce((itemTotal, category) => itemTotal + category.items.length, 0),
-      0,
-    ) ?? 0;
-  const firstMenu = catalog?.menus[0];
+  useEffect(() => {
+    setDateRangeLabel(formatReportRange(reportPeriod, new Date()));
+  }, [reportPeriod]);
+
+  const welcomeLine = greetingName ? t("welcomeNamed", { name: greetingName }) : t("welcomePlain");
 
   return (
-    <section className="dashboard">
-      <div className="metric-grid">
-        <article className="metric-card">
-          <span>Menus</span>
-          <strong>{menuCount}</strong>
-        </article>
-        <article className="metric-card">
-          <span>Categories</span>
-          <strong>{categoryCount}</strong>
-        </article>
-        <article className="metric-card">
-          <span>Items</span>
-          <strong>{itemCount}</strong>
-        </article>
-        <article className="metric-card">
-          <span>Orders</span>
-          <strong>0</strong>
-        </article>
+    <div className="dashboard-home">
+      <header className="dashboard-intro">
+        <div>
+          <h2>
+            {t("navDashboard")}
+            <InfoMark />
+          </h2>
+          <p>{welcomeLine}</p>
+        </div>
+        <div className="dashboard-intro-actions">
+          <button type="button" className="dashboard-icon-button" aria-label={t("qrCode")}>
+            <QrIcon />
+          </button>
+          <button type="button" className="dashboard-icon-button" aria-label={t("bag")}>
+            <BagIcon />
+          </button>
+          <button type="button" className="open-app-button">
+            <OpenAppIcon />
+            {t("openApp")}
+          </button>
+        </div>
+      </header>
+
+      <div className="dashboard-filters">
+        <div className="period-switch" role="group" aria-label={t("reportPeriod")}>
+          {reportPeriods.map((period) => {
+            const selected = period.id === reportPeriod;
+            return (
+              <button
+                key={period.id}
+                type="button"
+                className={selected ? "period-button selected" : "period-button"}
+                aria-pressed={selected}
+                onClick={() => setReportPeriod(period.id)}
+              >
+                {t(period.labelKey)}
+              </button>
+            );
+          })}
+        </div>
+        <p className="dashboard-range">{dateRangeLabel}</p>
+        <StoreFilter />
       </div>
-      <section className="admin-panel">
-        <h2>Menu editor</h2>
-        <p>Categories, dishes, prices, and add-ons for the lodge menu.</p>
-        <div className="workspace-actions">
-          <Link className="primary-button narrow" href="/portal/menus">
-            All menus
-          </Link>
-          {firstMenu ? (
-            <Link className="secondary-button" href={`/portal/menus/${firstMenu.id}/menu-editor`}>
-              Open {firstMenu.name}
-            </Link>
-          ) : null}
+
+      <section className="summary-grid" aria-label={t("summary")}>
+        <article className="summary-card orders">
+          <span className="summary-icon">
+            <WalletIcon />
+          </span>
+          <div>
+            <p className="summary-value">
+              0<span className="trend-mark" aria-hidden="true"><TrendIcon direction="down" /></span>
+            </p>
+            <p className="summary-label">{t("totalOrders")}</p>
+          </div>
+        </article>
+        <article className="summary-card revenue">
+          <span className="summary-icon">
+            <RevenueIcon />
+          </span>
+          <div>
+            <p className="summary-value">
+              ZAR 0.00<span className="trend-mark" aria-hidden="true"><TrendIcon direction="up" /></span>
+            </p>
+            <p className="summary-label">{t("revenue")}</p>
+          </div>
+        </article>
+        <div className="summary-side">
+          <article className="summary-card customers">
+            <span className="summary-icon">
+              <CustomersIcon />
+            </span>
+            <div>
+              <p className="summary-value">0</p>
+              <p className="summary-label">{t("customers")}</p>
+            </div>
+          </article>
+          <article className="summary-card feedback">
+            <span className="summary-icon">
+              <ThumbIcon />
+            </span>
+            <div>
+              <p className="summary-value">0</p>
+              <p className="summary-label">{t("feedback")}</p>
+            </div>
+          </article>
         </div>
       </section>
+
+      <section className="dashboard-board" aria-label={t("dashboardCharts")}>
+      <article className="dashboard-card orders-card">
+        <header className="orders-card-header">
+          <h2>{t("totalOrders")}</h2>
+          <OrdersFilter />
+        </header>
+        <div className="orders-plot">
+          <div className="orders-y-axis" aria-hidden="true">
+            <span>50</span>
+            <span>40</span>
+            <span>30</span>
+            <span>20</span>
+            <span>10</span>
+            <span>0</span>
+          </div>
+          <div className="orders-plot-area">
+            <div className="orders-grid" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+              <span />
+            </div>
+            <div className="orders-bars" aria-hidden="true">
+              {emptyChartBarHeights.map((barHeight) => (
+                <span key={barHeight} className="orders-bar" style={{ height: `${(barHeight / 50) * 100}%` }} />
+              ))}
+            </div>
+            <span className="orders-chart-grip" aria-hidden="true">
+              <ChartGripIcon />
+            </span>
+            <EmptyRecords />
+          </div>
+        </div>
+      </article>
+      <div className="dashboard-side">
+        <InsightCard title={t("qrScanCount")} />
+        <InsightCard title={t("mostSoldFoods")} />
+      </div>
     </section>
+    </div>
+  );
+}
+
+/**
+ * Helper. Turns the signed-in email into the name on the welcome line.
+ * Uses the part before @, split on dots, dashes, and camel case.
+ */
+function nameFromEmailAddress(emailAddress: string): string {
+  const localPart = emailAddress.split("@")[0] ?? "";
+  const words = localPart
+    .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .split(/[._+-]+/)
+    .flatMap((word) => word.split(" "))
+    .filter((word) => word.length > 0);
+
+  if (words.length === 0) {
+    return "there";
+  }
+
+  return words
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(" ");
+}
+
+/**
+ * Helper. The date line next to Today, Week, and Month.
+ * Week runs Monday through Sunday. Month is the first day through the last day.
+ */
+function formatReportRange(period: ReportPeriod, today: Date): string {
+  const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const end = new Date(start);
+
+  if (period === "week") {
+    const weekday = start.getDay();
+    const daysSinceMonday = weekday === 0 ? 6 : weekday - 1;
+    start.setDate(start.getDate() - daysSinceMonday);
+    end.setTime(start.getTime());
+    end.setDate(start.getDate() + 6);
+  } else if (period === "month") {
+    start.setDate(1);
+    end.setMonth(start.getMonth() + 1, 0);
+  }
+
+  return `${formatMonthDayYear(start)} - ${formatMonthDayYear(end)}`;
+}
+
+/** Helper. Writes a date as MM/DD/YYYY, the same shape as the dashboard range. */
+function formatMonthDayYear(date: Date): string {
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${month}/${day}/${date.getFullYear()}`;
+}
+
+/**
+ * Custom hook in src/components/portal/PortalHome.tsx.
+ * Opens a small menu and closes it on an outside click or Escape.
+ */
+function useDismissableMenu() {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+
+  useEffect(() => {
+    if (!menuOpen) {
+      return;
+    }
+
+    /** Event handler. Closes the menu when the pointer lands outside it. */
+    function handlePointerDown(pointerEvent: PointerEvent) {
+      if (!menuRef.current?.contains(pointerEvent.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+
+    /** Event handler. Closes the menu on Escape. */
+    function handleKeyDown(keyEvent: KeyboardEvent) {
+      if (keyEvent.key === "Escape") {
+        setMenuOpen(false);
+      }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen]);
+
+  return { menuOpen, setMenuOpen, menuRef, menuId };
+}
+
+/** Heights of the faint bars drawn behind the empty message. They are a chart silhouette, not live totals. */
+const emptyChartBarHeights = [10, 7, 20, 15, 29, 40, 35];
+
+/**
+ * Presentational component in src/components/portal/PortalHome.tsx.
+ * One of the two stacked cards on the right of the dashboard.
+ */
+function InsightCard({ title }: { title: string }) {
+  return (
+    <article className="dashboard-card insight-card">
+      <h2>{title}</h2>
+      <EmptyRecords />
+    </article>
+  );
+}
+
+/**
+ * Presentational component in src/components/portal/PortalHome.tsx.
+ * The cloche mark and the "No records available" line used on every empty card.
+ */
+function EmptyRecords() {
+  const { t } = useLanguage();
+
+  return (
+    <div className="record-empty">
+      <ClocheIcon />
+      <p>{t("noRecords")}</p>
+    </div>
+  );
+}
+
+/**
+ * Control in src/components/portal/PortalHome.tsx.
+ * The Orders menu on the Total Orders card. It only offers Orders, which is the chart on this screen.
+ */
+function OrdersFilter() {
+  const { t } = useLanguage();
+  const { menuOpen, setMenuOpen, menuRef, menuId } = useDismissableMenu();
+
+  return (
+    <div className="orders-filter" ref={menuRef}>
+      <button
+        type="button"
+        className="orders-filter-button"
+        aria-expanded={menuOpen}
+        aria-haspopup="menu"
+        aria-controls={menuId}
+        onClick={() => setMenuOpen((currentlyOpen) => !currentlyOpen)}
+      >
+        {t("orders")}
+        <ChevronIcon />
+      </button>
+      {menuOpen ? (
+        <div className="orders-filter-menu" id={menuId} role="menu">
+          <button type="button" role="menuitem" className="orders-filter-option" onClick={() => setMenuOpen(false)}>
+            {t("orders")}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * Control in src/components/portal/PortalHome.tsx.
+ * The store menu on the filter row. Only All is available until branches exist.
+ */
+function StoreFilter() {
+  const { t } = useLanguage();
+  const { menuOpen, setMenuOpen, menuRef, menuId } = useDismissableMenu();
+
+  return (
+    <div className="store-filter" ref={menuRef}>
+      <button
+        type="button"
+        className="store-filter-button"
+        aria-expanded={menuOpen}
+        aria-haspopup="menu"
+        aria-controls={menuId}
+        onClick={() => setMenuOpen((currentlyOpen) => !currentlyOpen)}
+      >
+        <StoreIcon />
+        {t("all")}
+        <ChevronIcon />
+      </button>
+      {menuOpen ? (
+        <div className="orders-filter-menu" id={menuId} role="menu">
+          <button type="button" role="menuitem" className="orders-filter-option" onClick={() => setMenuOpen(false)}>
+            {t("all")}
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/** Presentational helper. Green information mark beside the Dashboard title. */
+function InfoMark() {
+  return (
+    <svg className="info-mark" viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="8" cy="8" r="8" fill="#14b8a6" />
+      <path fill="#ffffff" d="M7.2 6.8h1.6V12H7.2zM7.1 4h1.8v1.7H7.1z" />
+    </svg>
+  );
+}
+
+/** Presentational helper. QR mark on the welcome bar. */
+function QrIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="currentColor" d="M3 3h8v8H3zm2 2v4h4V5zM13 3h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zM13 13h2v2h-2zm4 0h4v2h-2v2h-2zm-4 4h2v4h-2zm4 2h2v2h-4v-2h2z" />
+    </svg>
+  );
+}
+
+/** Presentational helper. Bag mark on the welcome bar. */
+function BagIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="currentColor" d="M7 8V7a5 5 0 0 1 10 0v1h3v13H4V8zm2 0h6V7a3 3 0 0 0-6 0z" />
+    </svg>
+  );
+}
+
+/** Presentational helper. The arrow on the Open app button. */
+function OpenAppIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="currentColor" d="M6 6h5v2H8v8h8v-3h2v5H6zm8 0h4v4h-2V9.4l-4.3 4.3-1.4-1.4L14.6 8H14z" />
+    </svg>
+  );
+}
+
+/** Presentational helper. Store mark on the All filter. */
+function StoreIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="currentColor" d="M4 9 5.2 4h13.6L20 9v2a3 3 0 0 1-2 .8 3 3 0 0 1-2-.8 3 3 0 0 1-4 0 3 3 0 0 1-2 .8 3 3 0 0 1-2-.8 3 3 0 0 1-2 .8A3 3 0 0 1 4 11zm2 3.2V20h5v-4h2v4h5v-7.5a5 5 0 0 1-1.6.3 5 5 0 0 1-3.4-1.3 5 5 0 0 1-3.4 1.3 5 5 0 0 1-1.6-.3z" />
+    </svg>
+  );
+}
+
+/** Presentational helper. Wallet mark on the Total Orders summary. */
+function WalletIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="currentColor" d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v2H6.5a.5.5 0 0 0 0 1H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6.5A2.5 2.5 0 0 1 4 17.5zM16 13.2a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6z" />
+    </svg>
+  );
+}
+
+/** Presentational helper. Rand mark on the Revenue summary. */
+function RevenueIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M7 4.2h6.3c2.8 0 4.6 1.6 4.6 4 0 2.1-1.3 3.5-3.3 3.9L19 19.8h-3.3l-3.8-7H9.8v7H7V4.2zm2.8 2.2v4.4h3.2c1.3 0 2.1-.6 2.1-1.7s-.8-1.7-2.1-1.7H9.8z"
+      />
+    </svg>
+  );
+}
+
+/** Presentational helper. People mark on the Customers summary. */
+function CustomersIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="9" cy="8" r="3" fill="currentColor" />
+      <path fill="currentColor" d="M3.5 18.5c.7-2.8 2.8-4.2 5.5-4.2s4.8 1.4 5.5 4.2z" />
+      <circle cx="16.5" cy="9" r="2.2" fill="currentColor" />
+      <path fill="currentColor" d="M15.2 14.6c1.6.3 3 1.3 3.6 3.4h2.2c-.5-2.6-2.2-4.1-4.4-4.4z" />
+    </svg>
+  );
+}
+
+/** Presentational helper. Thumbs-up mark on the Feedback summary. */
+function ThumbIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="currentColor" d="M8 10.2V20H5.5A1.5 1.5 0 0 1 4 18.5v-6.8A1.5 1.5 0 0 1 5.5 10.2zm3.2-6.1c.5 0 .8.4.8.9v.4l-.8 3.8H19a1.5 1.5 0 0 1 1.5 1.7l-1 6A1.5 1.5 0 0 1 18 18.5H10V9.4l1.6-4.6a.9.9 0 0 1 .6-.7z" />
+    </svg>
+  );
+}
+
+/** Presentational helper. The small arrow beside an empty total. */
+function TrendIcon({ direction }: { direction: "up" | "down" }) {
+  return (
+    <svg viewBox="0 0 12 12" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d={direction === "down" ? "M2.2 4.2 6 8l3.8-3.8 1.1 1.1L6 10.2 1.1 5.3z" : "M2.2 7.8 6 4l3.8 3.8 1.1-1.1L6 1.8 1.1 6.7z"}
+      />
+    </svg>
+  );
+}
+
+/** Presentational helper. The serving-cloche mark on an empty dashboard card. */
+function ClocheIcon() {
+  return (
+    <svg className="cloche-icon" viewBox="0 0 80 68" aria-hidden="true">
+      <path fill="currentColor" d="M16 18.5 18.2 24.2 23.9 26.4 18.2 28.6 16 34.3 13.8 28.6 8.1 26.4 13.8 24.2Z" />
+      <path fill="currentColor" d="M28 8.5 29.4 12.2 33.1 13.6 29.4 15 28 18.7 26.6 15 22.9 13.6 26.6 12.2Z" />
+      <circle cx="8" cy="32" r="1.8" fill="currentColor" />
+      <path fill="currentColor" d="M26 52c.6-13.5 10-23 22-23s21.4 9.5 22 23H26Z" />
+      <circle cx="48" cy="26.2" r="2.8" fill="currentColor" />
+      <rect x="46.4" y="27.6" width="3.2" height="4.2" rx="1.2" fill="currentColor" />
+      <ellipse cx="48" cy="54.5" rx="26" ry="5.2" fill="currentColor" />
+    </svg>
+  );
+}
+
+/** Presentational helper. The small chart-menu mark at the top right of the orders plot. */
+function ChartGripIcon() {
+  return (
+    <svg viewBox="0 0 16 12" aria-hidden="true">
+      <path fill="currentColor" d="M0 1h16v1.6H0zm0 4.2h16v1.6H0zM0 9.4h16V11H0z" />
+    </svg>
+  );
+}
+
+/** Presentational helper. The chevron on the Orders button. */
+function ChevronIcon() {
+  return (
+    <svg viewBox="0 0 12 12" aria-hidden="true">
+      <path fill="currentColor" d="M2.2 4.2 6 8l3.8-3.8 1.1 1.1L6 10.2 1.1 5.3z" />
+    </svg>
   );
 }

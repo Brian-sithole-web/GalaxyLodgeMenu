@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
+import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { GalaxyLogo } from "@/components/brand/GalaxyLogo";
 import { ItemDialog } from "@/components/menus/ItemDialog";
 import { ModifierEditor } from "@/components/menus/ModifierEditor";
@@ -24,6 +25,7 @@ type EditorTab = "menu" | "modifiers" | "preview";
  * Categories on the left, items on the right, matching the menu editor.
  */
 export function MenuEditor() {
+  const { t } = useLanguage();
   const params = useParams<{ menuId: string }>();
   const menuId = params.menuId;
   const [menu, setMenu] = useState<LodgeMenu | null>(null);
@@ -85,7 +87,7 @@ export function MenuEditor() {
   /** Event handler. Creates or updates a category, then keeps it selected. */
   function saveCategory() {
     if (!menu || !categoryName.trim()) {
-      setFormError("Enter a category name.");
+      setFormError(t("enterCategoryName"));
       return;
     }
     if (editingCategory) {
@@ -208,9 +210,9 @@ export function MenuEditor() {
   if (missingMenu) {
     return (
       <section className="admin-panel">
-        <h2>Menu not found</h2>
-        <p>That menu is not in this browser&apos;s catalog.</p>
-        <Link href="/portal/menus">Back to menus</Link>
+        <h2>{t("menuNotFound")}</h2>
+        <p>{t("menuMissing")}</p>
+        <Link href="/portal/menus">{t("backToMenus")}</Link>
       </section>
     );
   }
@@ -224,7 +226,7 @@ export function MenuEditor() {
       <div className="workspace-heading">
         <div>
           <Link href="/portal/menus" className="back-link">
-            Menus
+            {t("navMenus")}
           </Link>
           <h2 className="editor-title">{menu.name}</h2>
           <p className="muted-label">{menu.description}</p>
@@ -236,18 +238,18 @@ export function MenuEditor() {
               className={editorTab === "menu" ? "tab-button active" : "tab-button"}
               onClick={() => setEditorTab("menu")}
             >
-              Menu
+              {t("menuTab")}
             </button>
             <button
               type="button"
               className={editorTab === "modifiers" ? "tab-button active" : "tab-button"}
               onClick={() => setEditorTab("modifiers")}
             >
-              Modifiers
+              {t("modifiersTab")}
             </button>
           </div>
           <button type="button" className="secondary-button" onClick={() => setEditorTab("preview")}>
-            Preview
+            {t("preview")}
           </button>
         </div>
       </div>
@@ -256,13 +258,13 @@ export function MenuEditor() {
         <div className="editor-columns">
           <section className="editor-column">
             <header className="column-header">
-              <h3>Categories</h3>
-              <button type="button" className="icon-button" aria-label="Add category" onClick={openNewCategory}>
+              <h3>{t("categories")}</h3>
+              <button type="button" className="icon-button" aria-label={t("addCategory")} onClick={openNewCategory}>
                 +
               </button>
             </header>
             <ul className="editor-list">
-              {menu.categories.length === 0 ? <li className="empty-row">Add a category to start this menu.</li> : null}
+              {menu.categories.length === 0 ? <li className="empty-row">{t("addCategoryToStart")}</li> : null}
               {menu.categories.map((category) => (
                 <li
                   key={category.id}
@@ -272,17 +274,17 @@ export function MenuEditor() {
                   onDragOver={(dragEvent) => dragEvent.preventDefault()}
                   onDrop={() => dropCategory(category.id)}
                 >
-                  <button type="button" className="drag-handle" aria-label="Drag to reorder">
+                  <button type="button" className="drag-handle" aria-label={t("dragToReorder")}>
                     ⋮⋮
                   </button>
                   <button type="button" className="row-main" onClick={() => setSelectedCategoryId(category.id)}>
                     <strong>{category.name}</strong>
-                    <span>{category.visible ? `${category.items.length} items` : "Hidden"}</span>
+                    <span>{category.visible ? t("itemCount", { count: category.items.length }) : t("hidden")}</span>
                   </button>
                   <button
                     type="button"
                     className="icon-button"
-                    aria-label={`Actions for ${category.name}`}
+                    aria-label={t("actionsFor", { name: category.name })}
                     onClick={() => setOpenRowMenuId(openRowMenuId === category.id ? "" : category.id)}
                   >
                     ⋮
@@ -290,13 +292,13 @@ export function MenuEditor() {
                   {openRowMenuId === category.id ? (
                     <div className="action-menu">
                       <button type="button" onClick={() => openEditCategory(category)}>
-                        Edit
+                        {t("edit")}
                       </button>
                       <button type="button" onClick={() => toggleCategoryVisibility(category)}>
-                        {category.visible ? "Hide" : "Show"}
+                        {category.visible ? t("hide") : t("show")}
                       </button>
                       <button type="button" onClick={() => deleteCategory(category.id)}>
-                        Delete
+                        {t("delete")}
                       </button>
                     </div>
                   ) : null}
@@ -307,17 +309,17 @@ export function MenuEditor() {
 
           <section className="editor-column">
             <header className="column-header">
-              <h3>Items</h3>
+              <h3>{t("items")}</h3>
               <button
                 type="button"
                 className="secondary-button"
                 disabled={!selectedCategory}
                 onClick={() => setItemDialog(createEmptyMenuItem())}
               >
-                + Add New
+                {t("addNew")}
               </button>
             </header>
-            {!selectedCategory ? <p className="empty-row">Select a category.</p> : null}
+            {!selectedCategory ? <p className="empty-row">{t("selectCategory")}</p> : null}
             <ul className="editor-list">
               {selectedCategory?.items.map((item) => (
                 <li
@@ -328,21 +330,21 @@ export function MenuEditor() {
                   onDragOver={(dragEvent) => dragEvent.preventDefault()}
                   onDrop={() => dropItem(item.id)}
                 >
-                  <button type="button" className="drag-handle" aria-label="Drag to reorder">
+                  <button type="button" className="drag-handle" aria-label={t("dragToReorder")}>
                     ⋮⋮
                   </button>
                   <button type="button" className="row-main" onClick={() => setItemDialog(item)}>
                     <strong>
                       {item.name}
-                      {item.soldOut ? <em className="sold-out-tag">Sold out</em> : null}
-                      {item.featured ? <em className="featured-tag">Featured</em> : null}
+                      {item.soldOut ? <em className="sold-out-tag">{t("soldOut")}</em> : null}
+                      {item.featured ? <em className="featured-tag">{t("featured")}</em> : null}
                     </strong>
                     <span>{item.prices.map((price) => `${price.label} ${formatMenuPrice(price.amount)}`).join(" · ")}</span>
                   </button>
                   <button
                     type="button"
                     className="icon-button"
-                    aria-label={`Actions for ${item.name}`}
+                    aria-label={t("actionsFor", { name: item.name })}
                     onClick={() => setOpenRowMenuId(openRowMenuId === item.id ? "" : item.id)}
                   >
                     ⋮
@@ -350,10 +352,10 @@ export function MenuEditor() {
                   {openRowMenuId === item.id ? (
                     <div className="action-menu">
                       <button type="button" onClick={() => setItemDialog(item)}>
-                        Edit
+                        {t("edit")}
                       </button>
                       <button type="button" onClick={() => deleteItem(item.id)}>
-                        Delete
+                        {t("delete")}
                       </button>
                     </div>
                   ) : null}
@@ -388,7 +390,7 @@ export function MenuEditor() {
                       <li key={item.id}>
                         <div>
                           <strong>{item.localizedName || item.name}</strong>
-                          {item.soldOut ? <em className="sold-out-tag">Sold out</em> : null}
+                          {item.soldOut ? <em className="sold-out-tag">{t("soldOut")}</em> : null}
                           <p>{item.localizedDescription || item.description}</p>
                         </div>
                         <span>{formatMenuPrice(item.prices[0]?.amount ?? "")}</span>
@@ -404,11 +406,11 @@ export function MenuEditor() {
         <div className="dialog-backdrop" role="presentation">
           <section className="dialog-card" role="dialog" aria-labelledby="category-dialog-title">
             <header className="dialog-header">
-              <h2 id="category-dialog-title">{editingCategory ? "Edit category" : "Add category"}</h2>
+              <h2 id="category-dialog-title">{editingCategory ? t("editCategory") : t("addCategory")}</h2>
             </header>
             <div className="dialog-body">
               <label className="field-label" htmlFor="category-name">
-                Name <span className="required-mark">*</span>
+                {t("name")} <span className="required-mark">*</span>
               </label>
               <input
                 id="category-name"
@@ -417,7 +419,7 @@ export function MenuEditor() {
                 onChange={(changeEvent) => setCategoryName(changeEvent.target.value)}
               />
               <label className="field-label" htmlFor="category-description">
-                Description
+                {t("description")}
               </label>
               <textarea
                 id="category-description"
@@ -425,7 +427,7 @@ export function MenuEditor() {
                 value={categoryDescription}
                 onChange={(changeEvent) => setCategoryDescription(changeEvent.target.value)}
               />
-              <p className="field-label">Modifier groups for every item in this category</p>
+              <p className="field-label">{t("modifierGroupsNote")}</p>
               {menu.modifierGroups.map((modifierGroup) => (
                 <label key={modifierGroup.id} className="remember-row">
                   <input
@@ -446,10 +448,10 @@ export function MenuEditor() {
             </div>
             <footer className="dialog-footer">
               <button type="button" className="text-button" onClick={() => setCategoryDialogOpen(false)}>
-                Cancel
+                {t("cancel")}
               </button>
               <button type="button" className="primary-button narrow" onClick={saveCategory}>
-                Save
+                {t("save")}
               </button>
             </footer>
           </section>

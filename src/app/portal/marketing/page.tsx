@@ -1,11 +1,8 @@
-import { SectionPlaceholder } from "@/components/admin/SectionPlaceholder";
+import { LocalizedSection } from "@/components/i18n/LocalizedSection";
 
 /** Page in src/app/portal/marketing. Placeholder for the website and promotions. */
 export default function MarketingPage() {
   return (
-    <SectionPlaceholder
-      sectionName="Marketing"
-      summary="The lodge website, promotions, and customer list will be managed here."
-    />
+    <LocalizedSection titleKey="navMarketing" summaryKey="marketingSummary" />
   );
 }

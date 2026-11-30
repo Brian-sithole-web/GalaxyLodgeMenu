@@ -1,3 +1,7 @@
+"use client";
+
+import { useLanguage } from "@/components/i18n/LanguageProvider";
+
 type RobotCheckProps = {
   robotConfirmed: boolean;
   onRobotConfirmedChange: (robotConfirmed: boolean) => void;
@@ -9,6 +13,8 @@ type RobotCheckProps = {
  * It does not call Google. The parent requires the box before submit.
  */
 export function RobotCheck({ robotConfirmed, onRobotConfirmedChange }: RobotCheckProps) {
+  const { t } = useLanguage();
+
   return (
     <div className="robot-check">
       <label className="robot-check-label">
@@ -17,7 +23,7 @@ export function RobotCheck({ robotConfirmed, onRobotConfirmedChange }: RobotChec
           checked={robotConfirmed}
           onChange={(changeEvent) => onRobotConfirmedChange(changeEvent.target.checked)}
         />
-        <span>I&apos;m not a robot</span>
+        <span>{t("notARobot")}</span>
       </label>
       <div className="robot-check-badge" aria-hidden="true">
         <svg viewBox="0 0 36 36">
@@ -31,8 +37,8 @@ export function RobotCheck({ robotConfirmed, onRobotConfirmedChange }: RobotChec
           />
           <path fill="#1c7cd6" d="M5.4 22.2 3 28.4 7.6 28l-2.2-5.8z" />
         </svg>
-        <span>reCAPTCHA</span>
-        <small>Privacy - Terms</small>
+        <span>{t("recaptcha")}</span>
+        <small>{t("privacyTerms")}</small>
       </div>
     </div>
   );

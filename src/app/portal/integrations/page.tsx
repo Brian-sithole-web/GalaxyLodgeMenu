@@ -1,11 +1,8 @@
-import { SectionPlaceholder } from "@/components/admin/SectionPlaceholder";
+import { LocalizedSection } from "@/components/i18n/LocalizedSection";
 
 /** Page in src/app/portal/integrations. Placeholder for payments and other connections. */
 export default function IntegrationsPage() {
   return (
-    <SectionPlaceholder
-      sectionName="Integrations"
-      summary="Payment accounts and other connections will be set up here."
-    />
+    <LocalizedSection titleKey="navIntegrations" summaryKey="integrationsSummary" />
   );
 }

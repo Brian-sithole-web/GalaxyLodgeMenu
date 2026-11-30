@@ -1,11 +1,8 @@
-import { SectionPlaceholder } from "@/components/admin/SectionPlaceholder";
+import { LocalizedSection } from "@/components/i18n/LocalizedSection";
 
 /** Page in src/app/portal/stores. Placeholder for branches until that step is built. */
 export default function StoresPage() {
   return (
-    <SectionPlaceholder
-      sectionName="Stores"
-      summary="Branches, tables, opening hours, and taxes will be managed here."
-    />
+    <LocalizedSection titleKey="navStores" summaryKey="storesSummary" />
   );
 }

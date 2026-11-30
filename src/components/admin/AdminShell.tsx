@@ -1,10 +1,14 @@
 "use client";
 
 import type { ReactNode } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { GalaxyLogo } from "@/components/brand/GalaxyLogo";
+import { LanguageMenu } from "@/components/i18n/LanguageMenu";
+import { useLanguage } from "@/components/i18n/LanguageProvider";
+import type { MessageKey } from "@/lib/i18n/englishMessages";
 import { clearLodgeSession } from "@/lib/lodgeSession";
 
 type AdminShellProps = {
@@ -13,14 +17,14 @@ type AdminShellProps = {
 };
 
 const navigationItems = [
-  { href: "/portal", label: "Dashboard", icon: "home" },
-  { href: "/portal/menus", label: "Menus", icon: "menu" },
-  { href: "/portal/stores", label: "Stores", icon: "store" },
-  { href: "/portal/orders", label: "Orders", icon: "orders" },
-  { href: "/portal/marketing", label: "Marketing", icon: "marketing" },
-  { href: "/portal/reports", label: "Reports", icon: "reports" },
-  { href: "/portal/integrations", label: "Integrations", icon: "integrations" },
-  { href: "/portal/settings", label: "Settings", icon: "settings" },
+  { href: "/portal", labelKey: "navDashboard", icon: "home" },
+  { href: "/portal/menus", labelKey: "navMenus", icon: "menu" },
+  { href: "/portal/stores", labelKey: "navStores", icon: "store" },
+  { href: "/portal/orders", labelKey: "navOrders", icon: "orders" },
+  { href: "/portal/marketing", labelKey: "navMarketing", icon: "marketing" },
+  { href: "/portal/reports", labelKey: "navReports", icon: "reports" },
+  { href: "/portal/integrations", labelKey: "navIntegrations", icon: "integrations" },
+  { href: "/portal/settings", labelKey: "navSettings", icon: "settings" },
 ] as const;
 
 /**
@@ -30,8 +34,20 @@ const navigationItems = [
 export function AdminShell({ emailAddress, children }: AdminShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const { t } = useLanguage();
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [darkTheme, setDarkTheme] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+
+  useEffect(() => {
+    /** Event handler. Keeps the fullscreen icon in step with the browser. */
+    function syncFullscreen() {
+      setFullscreen(Boolean(document.fullscreenElement));
+    }
+
+    document.addEventListener("fullscreenchange", syncFullscreen);
+    return () => document.removeEventListener("fullscreenchange", syncFullscreen);
+  }, []);
 
   /** Event handler. Leaves the admin and returns to the login card. */
   function handleSignOut() {
@@ -39,7 +55,16 @@ export function AdminShell({ emailAddress, children }: AdminShellProps) {
     router.replace("/login");
   }
 
-  const pageTitle = titleForPath(pathname);
+  /** Event handler. Fills the screen, or returns to the normal window. */
+  function toggleFullscreen() {
+    if (document.fullscreenElement) {
+      void document.exitFullscreen();
+      return;
+    }
+    void document.documentElement.requestFullscreen();
+  }
+
+  const pageTitle = t(titleKeyForPath(pathname));
 
   return (
     <div className={darkTheme ? "admin-shell dark" : "admin-shell"}>
@@ -47,7 +72,7 @@ export function AdminShell({ emailAddress, children }: AdminShellProps) {
         <Link href="/portal" className="admin-brand">
           <GalaxyLogo width={168} />
         </Link>
-        <nav className="admin-nav" aria-label="Admin">
+        <nav className="admin-nav" aria-label={t("admin")}>
           {navigationItems.map((navigationItem) => {
             const active =
               navigationItem.href === "/portal"
@@ -60,7 +85,7 @@ export function AdminShell({ emailAddress, children }: AdminShellProps) {
                 className={active ? "admin-nav-link active" : "admin-nav-link"}
               >
                 <NavIcon name={navigationItem.icon} />
-                <span>{navigationItem.label}</span>
+                <span>{t(navigationItem.labelKey)}</span>
               </Link>
             );
           })}
@@ -71,25 +96,29 @@ export function AdminShell({ emailAddress, children }: AdminShellProps) {
           <button
             type="button"
             className="toolbar-icon-button"
-            aria-label="Toggle navigation"
+            aria-label={t("toggleNavigation")}
             onClick={() => setSidebarOpen((currentlyOpen) => !currentlyOpen)}
           >
             <NavIcon name="bars" />
           </button>
           <h1 className="admin-page-title">{pageTitle}</h1>
           <div className="admin-toolbar-actions">
+            <ThemeSwitch
+              darkTheme={darkTheme}
+              label={darkTheme ? t("switchToLight") : t("switchToDark")}
+              onToggle={() => setDarkTheme((currentlyDark) => !currentlyDark)}
+            />
+            <LanguageMenu />
             <button
               type="button"
               className="toolbar-icon-button"
-              aria-label={darkTheme ? "Switch to light mode" : "Switch to dark mode"}
-              onClick={() => setDarkTheme((currentlyDark) => !currentlyDark)}
+              aria-pressed={fullscreen}
+              aria-label={fullscreen ? t("exitFullscreen") : t("fullscreen")}
+              onClick={toggleFullscreen}
             >
-              <NavIcon name={darkTheme ? "sun" : "moon"} />
+              <NavIcon name={fullscreen ? "fullscreenExit" : "fullscreen"} />
             </button>
-            <span className="admin-email">{emailAddress}</span>
-            <button type="button" className="sign-out-button" onClick={handleSignOut}>
-              Sign out
-            </button>
+            <AccountMenu emailAddress={emailAddress} onSignOut={handleSignOut} />
           </div>
         </header>
         <div className="admin-page">{children}</div>
@@ -98,30 +127,183 @@ export function AdminShell({ emailAddress, children }: AdminShellProps) {
   );
 }
 
-function titleForPath(pathname: string): string {
+function titleKeyForPath(pathname: string): MessageKey {
   if (pathname.includes("/menu-editor")) {
-    return "Menu editor";
+    return "menuEditor";
   }
   const match = navigationItems.find((navigationItem) =>
     navigationItem.href === "/portal" ? pathname === "/portal" : pathname.startsWith(navigationItem.href),
   );
-  return match?.label ?? "Admin";
+  return match?.labelKey ?? "admin";
+}
+
+type AccountMenuProps = {
+  emailAddress: string;
+  onSignOut: () => void;
+};
+
+/**
+ * Control in src/components/admin.
+ * The teal account button. The signed-in email is shown only here, as the welcome line.
+ */
+function AccountMenu({ emailAddress, onSignOut }: AccountMenuProps) {
+  const { t } = useLanguage();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [greetingKey, setGreetingKey] = useState<MessageKey>("greetingMorning");
+  const menuRef = useRef<HTMLDivElement>(null);
+  const menuId = useId();
+
+  useEffect(() => {
+    const hour = new Date().getHours();
+    if (hour < 12) {
+      setGreetingKey("greetingMorning");
+    } else if (hour < 18) {
+      setGreetingKey("greetingAfternoon");
+    } else {
+      setGreetingKey("greetingEvening");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!menuOpen) {
+      return;
+    }
+
+    /** Event handler. Closes the account list when the pointer lands outside it. */
+    function handlePointerDown(pointerEvent: PointerEvent) {
+      if (!menuRef.current?.contains(pointerEvent.target as Node)) {
+        setMenuOpen(false);
+      }
+    }
+
+    /** Event handler. Closes the account list on Escape. */
+    function handleKeyDown(keyEvent: KeyboardEvent) {
+      if (keyEvent.key === "Escape") {
+        setMenuOpen(false);
+      }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen]);
+
+  return (
+    <div className="account-menu" ref={menuRef}>
+      <button
+        type="button"
+        className={menuOpen ? "account-button open" : "account-button"}
+        aria-label={t("accountMenu")}
+        aria-expanded={menuOpen}
+        aria-controls={menuId}
+        onClick={() => setMenuOpen((currentlyOpen) => !currentlyOpen)}
+      >
+        <span className="account-logo">
+          <Image src="/brand/galaxy-space-logo.png" alt="" width={1024} height={525} />
+        </span>
+        <NavIcon name="settings" />
+      </button>
+      {menuOpen ? (
+        <div className="account-panel" id={menuId} role="menu">
+          <p className="account-greeting">
+            {t(greetingKey)}
+            <span className="account-email">{emailAddress}</span>
+          </p>
+          <div className="account-actions">
+            <Link className="account-row" role="menuitem" href="/portal/settings" onClick={() => setMenuOpen(false)}>
+              <NavIcon name="settings" />
+              <span>{t("restaurantSettings")}</span>
+            </Link>
+            <Link className="account-row" role="menuitem" href="/portal/settings" onClick={() => setMenuOpen(false)}>
+              <NavIcon name="profile" />
+              <span>{t("profileSettings")}</span>
+            </Link>
+            <button type="button" className="account-row" role="menuitem" onClick={onSignOut}>
+              <NavIcon name="logout" />
+              <span>{t("signOut")}</span>
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+type ThemeSwitchProps = {
+  darkTheme: boolean;
+  label: string;
+  onToggle: () => void;
+};
+
+/**
+ * Control in src/components/admin.
+ * The light/dark switch in the toolbar. The teal knob sits on a gray track
+ * and slides to the other end when dark mode is on.
+ */
+function ThemeSwitch({ darkTheme, label, onToggle }: ThemeSwitchProps) {
+  return (
+    <button
+      type="button"
+      className={darkTheme ? "theme-switch dark" : "theme-switch"}
+      aria-pressed={darkTheme}
+      aria-label={label}
+      onClick={onToggle}
+    >
+      <span className="theme-switch-track" aria-hidden="true" />
+      <span className="theme-switch-knob" aria-hidden="true">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="3.1" fill="none" stroke="currentColor" strokeWidth="1.8" />
+          <path
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.8"
+            strokeLinecap="round"
+            d="M12 3.4v2.3M12 18.3v2.3M3.4 12h2.3M18.3 12h2.3M6.05 6.05l1.65 1.65M16.3 16.3l1.65 1.65M17.95 6.05l-1.65 1.65M7.7 16.3l-1.65 1.65"
+          />
+        </svg>
+      </span>
+    </button>
+  );
 }
 
 /** Presentational helper. Small line icons for the sidebar and toolbar. */
 function NavIcon({ name }: { name: string }) {
   const common = { viewBox: "0 0 24 24", "aria-hidden": true as const };
+  if (name === "fullscreen") {
+    return (
+      <svg {...common}>
+        <path fill="currentColor" d="M4 9V4h5v2H6v3H4zm11-5h5v5h-2V6h-3V4zM4 15h2v3h3v2H4v-5zm13 3v-3h2v5h-5v-2h3z" />
+      </svg>
+    );
+  }
+  if (name === "fullscreenExit") {
+    return (
+      <svg {...common}>
+        <path fill="currentColor" d="M9 4H7v3H4v2h5V4zm8 0h-5v5h5V7h-3V4zM4 15v2h3v3h2v-5H4zm11 0v5h2v-3h3v-2h-5z" />
+      </svg>
+    );
+  }
+  if (name === "profile") {
+    return (
+      <svg {...common}>
+        <path fill="currentColor" d="M12 12a4 4 0 1 0-4-4 4 4 0 0 0 4 4zm0 2c-3.3 0-8 1.7-8 5v1h16v-1c0-3.3-4.7-5-8-5z" />
+      </svg>
+    );
+  }
+  if (name === "logout") {
+    return (
+      <svg {...common}>
+        <path fill="currentColor" d="M5 4h7v2H7v12h5v2H5V4zm9.2 3.2 1.4 1.4-2.6 2.6H21v2h-8l2.6 2.6-1.4 1.4L9.6 12z" />
+      </svg>
+    );
+  }
   if (name === "bars") {
     return (
       <svg {...common}>
         <path fill="currentColor" d="M4 7h16v2H4zm0 4h16v2H4zm0 4h16v2H4z" />
-      </svg>
-    );
-  }
-  if (name === "moon") {
-    return (
-      <svg {...common}>
-        <path fill="currentColor" d="M14 3a8 8 0 1 0 7 12 7 7 0 1 1-7-12z" />
       </svg>
     );
   }
