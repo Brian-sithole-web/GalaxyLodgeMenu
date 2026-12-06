@@ -174,21 +174,55 @@ export function MenuEditor() {
     setDraggedItemId("");
   }
 
-  /** Event handler. Writes a new or edited dish into the selected category. */
-  function saveItem(item: MenuItem) {
-    if (!menu || !selectedCategory) {
+  /** Event handler. Saves the dish under the type the admin typed, creating that type when it is new. */
+  function saveItem(item: MenuItem, dishTypeName: string) {
+    if (!menu) {
       return;
     }
-    const alreadyExists = selectedCategory.items.some((currentItem) => currentItem.id === item.id);
-    const items = alreadyExists
-      ? selectedCategory.items.map((currentItem) => (currentItem.id === item.id ? item : currentItem))
-      : [...selectedCategory.items, item];
-    persistMenu({
-      ...menu,
-      categories: menu.categories.map((category) =>
-        category.id === selectedCategory.id ? { ...category, items } : category,
-      ),
-    });
+    const trimmedType = dishTypeName.trim();
+    const matchingCategory = menu.categories.find(
+      (category) => category.name.toLowerCase() === trimmedType.toLowerCase(),
+    );
+
+    if (matchingCategory && matchingCategory.items.some((currentItem) => currentItem.id === item.id)) {
+      persistMenu({
+        ...menu,
+        categories: menu.categories.map((category) =>
+          category.id === matchingCategory.id
+            ? { ...category, items: category.items.map((currentItem) => (currentItem.id === item.id ? item : currentItem)) }
+            : category,
+        ),
+      });
+      setSelectedCategoryId(matchingCategory.id);
+      setItemDialog(null);
+      return;
+    }
+
+    const categoriesWithoutDish = menu.categories.map((category) => ({
+      ...category,
+      items: category.items.filter((currentItem) => currentItem.id !== item.id),
+    }));
+
+    if (matchingCategory) {
+      persistMenu({
+        ...menu,
+        categories: categoriesWithoutDish.map((category) =>
+          category.id === matchingCategory.id ? { ...category, items: [...category.items, item] } : category,
+        ),
+      });
+      setSelectedCategoryId(matchingCategory.id);
+    } else {
+      const newCategory: MenuCategory = {
+        id: createMenuRecordId(),
+        name: trimmedType,
+        description: "",
+        visible: true,
+        modifierGroupIds: [],
+        items: [item],
+      };
+      persistMenu({ ...menu, categories: [...categoriesWithoutDish, newCategory] });
+      setSelectedCategoryId(newCategory.id);
+    }
     setItemDialog(null);
   }
 
@@ -334,12 +368,17 @@ export function MenuEditor() {
                     ⋮⋮
                   </button>
                   <button type="button" className="row-main" onClick={() => setItemDialog(item)}>
-                    <strong>
-                      {item.name}
-                      {item.soldOut ? <em className="sold-out-tag">{t("soldOut")}</em> : null}
-                      {item.featured ? <em className="featured-tag">{t("featured")}</em> : null}
-                    </strong>
-                    <span>{item.prices.map((price) => `${price.label} ${formatMenuPrice(price.amount)}`).join(" · ")}</span>
+                    {item.photoDataUrl ? <img className="item-thumb" src={item.photoDataUrl} alt="" /> : null}
+                    <span className="row-copy">
+                      <strong>
+                        {item.name}
+                        {item.soldOut ? <em className="sold-out-tag">{t("soldOut")}</em> : null}
+                        {item.featured ? <em className="featured-tag">{t("featured")}</em> : null}
+                      </strong>
+                      <span>
+                        {item.prices.map((price) => `${price.label} ${formatMenuPrice(price.amount)}`).join(" · ")}
+                      </span>
+                    </span>
                   </button>
                   <button
                     type="button"
@@ -388,6 +427,7 @@ export function MenuEditor() {
                     .filter((item) => item.visible)
                     .map((item) => (
                       <li key={item.id}>
+                        {item.photoDataUrl ? <img className="preview-photo" src={item.photoDataUrl} alt="" /> : null}
                         <div>
                           <strong>{item.localizedName || item.name}</strong>
                           {item.soldOut ? <em className="sold-out-tag">{t("soldOut")}</em> : null}
@@ -458,9 +498,14 @@ export function MenuEditor() {
         </div>
       ) : null}
 
-      {itemDialog ? (
+      {itemDialog && selectedCategory ? (
         <ItemDialog
           item={itemDialog}
+          categoryName={
+            menu.categories.find((category) => category.items.some((currentItem) => currentItem.id === itemDialog.id))
+              ?.name ?? selectedCategory.name
+          }
+          categories={menu.categories}
           modifierGroups={menu.modifierGroups}
           onCancel={() => setItemDialog(null)}
           onSave={saveItem}

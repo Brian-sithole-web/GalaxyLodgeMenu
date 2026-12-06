@@ -1,13 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ChangeEvent } from "react";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import type { MessageKey } from "@/lib/i18n/englishMessages";
 import { translateCatalogPhrase } from "@/lib/i18n/translations";
 import {
   ingredientWarnings,
   itemLabels,
+  readDishPhotoFile,
   serviceModes,
+  type MenuCategory,
   type MenuItem,
   type ModifierGroup,
 } from "@/lib/menuCatalog";
@@ -15,9 +17,11 @@ import { createMenuRecordId } from "@/lib/menuCatalog";
 
 type ItemDialogProps = {
   item: MenuItem;
+  categoryName: string;
+  categories: MenuCategory[];
   modifierGroups: ModifierGroup[];
   onCancel: () => void;
-  onSave: (item: MenuItem) => void;
+  onSave: (item: MenuItem, dishTypeName: string) => void;
 };
 
 const itemTabs = ["Item information", "Price options", "Modifier options", "Localize"] as const;
@@ -34,9 +38,10 @@ const itemTabLabels: Record<ItemTab, MessageKey> = {
  * Dialog in src/components/menus.
  * The four tabs used when a dish is added or edited.
  */
-export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialogProps) {
+export function ItemDialog({ item, categoryName, categories, modifierGroups, onCancel, onSave }: ItemDialogProps) {
   const { t } = useLanguage();
   const [draftItem, setDraftItem] = useState(item);
+  const [dishType, setDishType] = useState(categoryName);
   const [activeTab, setActiveTab] = useState<ItemTab>("Item information");
   const [formError, setFormError] = useState("");
 
@@ -49,10 +54,37 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
     return values.includes(value) ? values.filter((current) => current !== value) : [...values, value];
   }
 
-  /** Event handler. Requires a name and at least one price, then returns the dish to the editor. */
+  /** Event handler. Stores the chosen picture on the draft dish after it has been shrunk. */
+  async function handlePhotoChosen(changeEvent: ChangeEvent<HTMLInputElement>) {
+    const pictureFile = changeEvent.target.files?.[0];
+    changeEvent.target.value = "";
+    if (!pictureFile) {
+      return;
+    }
+    const photoResult = await readDishPhotoFile(pictureFile);
+    if ("failure" in photoResult) {
+      const failureMessage =
+        photoResult.failure === "too-large"
+          ? t("pictureTooLarge")
+          : photoResult.failure === "not-image"
+            ? t("pictureMustBeImage")
+            : t("pictureUnreadable");
+      setFormError(failureMessage);
+      return;
+    }
+    setFormError("");
+    updateDraftItem({ photoDataUrl: photoResult.photoDataUrl });
+  }
+
+  /** Event handler. Requires a name, a type, and at least one price, then returns the dish to the editor. */
   function handleSave() {
     if (!draftItem.name.trim()) {
       setFormError(t("enterItemName"));
+      setActiveTab("Item information");
+      return;
+    }
+    if (!dishType.trim()) {
+      setFormError(t("enterDishType"));
       setActiveTab("Item information");
       return;
     }
@@ -62,7 +94,7 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
       setActiveTab("Price options");
       return;
     }
-    onSave({ ...draftItem, name: draftItem.name.trim(), prices: pricedOptions });
+    onSave({ ...draftItem, name: draftItem.name.trim(), prices: pricedOptions }, dishType.trim());
   }
 
   return (
@@ -91,6 +123,37 @@ export function ItemDialog({ item, modifierGroups, onCancel, onSave }: ItemDialo
 
         {activeTab === "Item information" ? (
           <div className="dialog-body">
+            <p className="field-label">{t("dishPicture")}</p>
+            {draftItem.photoDataUrl ? (
+              <img className="dish-photo-preview" src={draftItem.photoDataUrl} alt="" />
+            ) : null}
+            <div className="choice-row">
+              <label className="secondary-button">
+                {t("choosePicture")}
+                <input className="visually-hidden-file" type="file" accept="image/*" onChange={handlePhotoChosen} />
+              </label>
+              {draftItem.photoDataUrl ? (
+                <button type="button" className="text-button" onClick={() => updateDraftItem({ photoDataUrl: "" })}>
+                  {t("removePicture")}
+                </button>
+              ) : null}
+            </div>
+            <label className="field-label" htmlFor="item-type">
+              {t("dishType")} <span className="required-mark">*</span>
+            </label>
+            <input
+              id="item-type"
+              className="field-input"
+              list="dish-type-options"
+              placeholder={t("dishTypeExample")}
+              value={dishType}
+              onChange={(changeEvent) => setDishType(changeEvent.target.value)}
+            />
+            <datalist id="dish-type-options">
+              {categories.map((category) => (
+                <option key={category.id} value={category.name} />
+              ))}
+            </datalist>
             <label className="field-label" htmlFor="item-name">
               {t("name")} <span className="required-mark">*</span>
             </label>

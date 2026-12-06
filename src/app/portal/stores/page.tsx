@@ -1,8 +1,6 @@
-import { LocalizedSection } from "@/components/i18n/LocalizedSection";
+import { StoresBoard } from "@/components/portal/LinkedBoards";
 
-/** Page in src/app/portal/stores. Placeholder for branches until that step is built. */
+/** Page in src/app/portal/stores. The lodge and its tables, from the same floor as Table Management. */
 export default function StoresPage() {
-  return (
-    <LocalizedSection titleKey="navStores" summaryKey="storesSummary" />
-  );
+  return <StoresBoard />;
 }

@@ -1,8 +1,6 @@
-import { LocalizedSection } from "@/components/i18n/LocalizedSection";
+import { IntegrationsBoard } from "@/components/portal/LinkedBoards";
 
-/** Page in src/app/portal/integrations. Placeholder for payments and other connections. */
+/** Page in src/app/portal/integrations. Cash and card totals from the food-order invoices. */
 export default function IntegrationsPage() {
-  return (
-    <LocalizedSection titleKey="navIntegrations" summaryKey="integrationsSummary" />
-  );
+  return <IntegrationsBoard />;
 }

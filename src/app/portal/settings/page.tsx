@@ -1,8 +1,6 @@
-import { LocalizedSection } from "@/components/i18n/LocalizedSection";
+import { SettingsBoard } from "@/components/portal/LinkedBoards";
 
-/** Page in src/app/portal/settings. Placeholder for restaurant settings. */
+/** Page in src/app/portal/settings. The signed-in email and the lodge name used by the other tabs. */
 export default function SettingsPage() {
-  return (
-    <LocalizedSection titleKey="navSettings" summaryKey="settingsSummary" />
-  );
+  return <SettingsBoard />;
 }

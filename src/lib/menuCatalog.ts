@@ -1,4 +1,5 @@
-const catalogStorageKey = "galaxylodge-menu-catalog";
+export const menuCatalogStorageKey = "galaxylodge-menu-catalog";
+export const menuCatalogChangedEvent = "galaxylodge-catalog";
 
 export const ingredientWarnings = [
   "Gluten free",
@@ -42,6 +43,7 @@ export type MenuItem = {
   id: string;
   name: string;
   description: string;
+  photoDataUrl: string;
   labels: string[];
   serviceModes: string[];
   size: string;
@@ -101,9 +103,15 @@ function createPriceOption(label: string, amount: string): PriceOption {
   return { id: createMenuRecordId(), label, amount };
 }
 
-function createMenuItem(details: Omit<MenuItem, "id" | "prices"> & { prices: Array<Omit<PriceOption, "id">> }): MenuItem {
+function createMenuItem(
+  details: Omit<MenuItem, "id" | "prices" | "photoDataUrl"> & {
+    prices: Array<Omit<PriceOption, "id">>;
+    photoDataUrl?: string;
+  },
+): MenuItem {
   return {
     ...details,
+    photoDataUrl: details.photoDataUrl ?? "",
     id: createMenuRecordId(),
     prices: details.prices.map((price) => createPriceOption(price.label, price.amount)),
   };
@@ -222,7 +230,7 @@ export function readMenuCatalog(): MenuCatalog {
     return createSeedCatalog();
   }
 
-  const storedCatalog = window.localStorage.getItem(catalogStorageKey);
+  const storedCatalog = window.localStorage.getItem(menuCatalogStorageKey);
   if (!storedCatalog) {
     const seedCatalog = createSeedCatalog();
     writeMenuCatalog(seedCatalog);
@@ -234,15 +242,78 @@ export function readMenuCatalog(): MenuCatalog {
     if (!Array.isArray(parsedCatalog.menus) || !Array.isArray(parsedCatalog.archivedMenus)) {
       return createSeedCatalog();
     }
-    return parsedCatalog;
+    return withDishPhotos(parsedCatalog);
   } catch {
     return createSeedCatalog();
   }
 }
 
-/** Helper. Saves the catalog on this browser only. No server is called. */
+/** Helper. Older saved dishes have no picture. A blank picture stays off the guest card until the admin adds one. */
+function withDishPhotos(catalog: MenuCatalog): MenuCatalog {
+  const addPhotoField = (menu: LodgeMenu): LodgeMenu => ({
+    ...menu,
+    categories: (menu.categories ?? []).map((category) => ({
+      ...category,
+      items: (category.items ?? []).map((item) => ({
+        ...item,
+        photoDataUrl: typeof item.photoDataUrl === "string" ? item.photoDataUrl : "",
+      })),
+    })),
+  });
+
+  return {
+    menus: catalog.menus.map(addPhotoField),
+    archivedMenus: catalog.archivedMenus.map(addPhotoField),
+  };
+}
+
+export type DishPhotoFailure = "not-image" | "too-large" | "unreadable";
+
+/**
+ * Helper. Shrinks a chosen picture so it can be stored with the dish and shown on the guest menu.
+ * Runs in the browser because it draws the picture onto a canvas.
+ */
+export function readDishPhotoFile(pictureFile: File): Promise<{ photoDataUrl: string } | { failure: DishPhotoFailure }> {
+  if (!pictureFile.type.startsWith("image/")) {
+    return Promise.resolve({ failure: "not-image" });
+  }
+
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(pictureFile);
+    const picture = new Image();
+    picture.onload = () => {
+      const longestSide = Math.max(picture.width, picture.height);
+      const scale = longestSide > 640 ? 640 / longestSide : 1;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(picture.width * scale));
+      canvas.height = Math.max(1, Math.round(picture.height * scale));
+      const drawingContext = canvas.getContext("2d");
+      if (!drawingContext) {
+        URL.revokeObjectURL(objectUrl);
+        resolve({ failure: "unreadable" });
+        return;
+      }
+      drawingContext.drawImage(picture, 0, 0, canvas.width, canvas.height);
+      const photoDataUrl = canvas.toDataURL("image/jpeg", 0.72);
+      URL.revokeObjectURL(objectUrl);
+      if (photoDataUrl.length > 180000) {
+        resolve({ failure: "too-large" });
+        return;
+      }
+      resolve({ photoDataUrl });
+    };
+    picture.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve({ failure: "unreadable" });
+    };
+    picture.src = objectUrl;
+  });
+}
+
+/** Helper. Saves the catalog on this browser only. The guest menu reloads when this runs. */
 export function writeMenuCatalog(catalog: MenuCatalog): void {
-  window.localStorage.setItem(catalogStorageKey, JSON.stringify(catalog));
+  window.localStorage.setItem(menuCatalogStorageKey, JSON.stringify(catalog));
+  window.dispatchEvent(new Event(menuCatalogChangedEvent));
 }
 
 function cloneModifierGroup(modifierGroup: ModifierGroup): ModifierGroup {
@@ -288,6 +359,7 @@ export function createEmptyMenuItem(): MenuItem {
     id: createMenuRecordId(),
     name: "",
     description: "",
+    photoDataUrl: "",
     labels: [],
     serviceModes: ["Dine-in", "Takeaway"],
     size: "",

@@ -21,6 +21,7 @@ const navigationItems = [
   { href: "/portal/menus", labelKey: "navMenus", icon: "menu" },
   { href: "/portal/stores", labelKey: "navStores", icon: "store" },
   { href: "/portal/orders", labelKey: "navOrders", icon: "orders" },
+  { href: "/portal/tables", labelKey: "navTables", icon: "tables" },
   { href: "/portal/marketing", labelKey: "navMarketing", icon: "marketing" },
   { href: "/portal/reports", labelKey: "navReports", icon: "reports" },
   { href: "/portal/integrations", labelKey: "navIntegrations", icon: "integrations" },
@@ -130,6 +131,9 @@ export function AdminShell({ emailAddress, children }: AdminShellProps) {
 function titleKeyForPath(pathname: string): MessageKey {
   if (pathname.includes("/menu-editor")) {
     return "menuEditor";
+  }
+  if (pathname.includes("/audit")) {
+    return "tableAudit";
   }
   const match = navigationItems.find((navigationItem) =>
     navigationItem.href === "/portal" ? pathname === "/portal" : pathname.startsWith(navigationItem.href),
@@ -333,6 +337,13 @@ function NavIcon({ name }: { name: string }) {
     return (
       <svg {...common}>
         <path fill="currentColor" d="M7 3h10l1 4H6zm-1 6h12l-1 11H7z" />
+      </svg>
+    );
+  }
+  if (name === "tables") {
+    return (
+      <svg {...common}>
+        <path fill="currentColor" d="M3 9h18v2H3zm2-4h2v4H5zm12-4h2v4h-2zM5 11h2v7H5zm12 0h2v7h-2z" />
       </svg>
     );
   }

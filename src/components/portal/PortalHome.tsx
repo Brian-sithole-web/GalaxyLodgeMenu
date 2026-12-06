@@ -1,28 +1,41 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
+import { useLodgeService } from "@/components/floor/useLodgeService";
+import { IntroActions } from "@/components/portal/IntroActions";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { readLodgeSession } from "@/lib/lodgeSession";
+import {
+  formatOrderTotal,
+  orderCountsByDate,
+  ordersForPeriod,
+  summarizeOrders,
+  type ServicePeriod,
+} from "@/lib/lodgeService";
 
-type ReportPeriod = "today" | "week" | "month";
-
-const reportPeriods: { id: ReportPeriod; labelKey: "today" | "week" | "month" }[] = [
+const reportPeriods: { id: ServicePeriod; labelKey: "today" | "week" | "month" | "all" }[] = [
   { id: "today", labelKey: "today" },
   { id: "week", labelKey: "week" },
   { id: "month", labelKey: "month" },
+  { id: "all", labelKey: "all" },
 ];
 
 /**
  * Client screen in src/components/portal.
  * The signed-in dashboard. The top strip is the welcome, the period switch, and the summary totals.
  * The chart row under it is Total Orders, QR Scan Count, and Most Sold Foods.
- * Order, revenue, customer, and feedback totals are zero until those records exist.
+ * Order, revenue, and customer totals come from the same invoices as Food orders.
  */
 export function PortalHome() {
-  const [reportPeriod, setReportPeriod] = useState<ReportPeriod>("month");
-  const [dateRangeLabel, setDateRangeLabel] = useState(() => formatReportRange("month", new Date()));
+  const [reportPeriod, setReportPeriod] = useState<ServicePeriod>("all");
+  const [dateRangeLabel, setDateRangeLabel] = useState("");
   const { t } = useLanguage();
+  const { lodgeService } = useLodgeService();
   const [greetingName, setGreetingName] = useState("");
+  const periodOrders = lodgeService ? ordersForPeriod(lodgeService.orders, reportPeriod, new Date()) : [];
+  const orderSummary = summarizeOrders(periodOrders);
+  const ordersByDate = orderCountsByDate(periodOrders);
+  const busiestDay = Math.max(1, ...ordersByDate.map((dayCount) => dayCount.count));
 
   useEffect(() => {
     const session = readLodgeSession();
@@ -30,7 +43,7 @@ export function PortalHome() {
   }, []);
 
   useEffect(() => {
-    setDateRangeLabel(formatReportRange(reportPeriod, new Date()));
+    setDateRangeLabel(reportPeriod === "all" ? "" : formatReportRange(reportPeriod, new Date()));
   }, [reportPeriod]);
 
   const welcomeLine = greetingName ? t("welcomeNamed", { name: greetingName }) : t("welcomePlain");
@@ -45,18 +58,7 @@ export function PortalHome() {
           </h2>
           <p>{welcomeLine}</p>
         </div>
-        <div className="dashboard-intro-actions">
-          <button type="button" className="dashboard-icon-button" aria-label={t("qrCode")}>
-            <QrIcon />
-          </button>
-          <button type="button" className="dashboard-icon-button" aria-label={t("bag")}>
-            <BagIcon />
-          </button>
-          <button type="button" className="open-app-button">
-            <OpenAppIcon />
-            {t("openApp")}
-          </button>
-        </div>
+        <IntroActions />
       </header>
 
       <div className="dashboard-filters">
@@ -76,8 +78,8 @@ export function PortalHome() {
             );
           })}
         </div>
-        <p className="dashboard-range">{dateRangeLabel}</p>
-        <StoreFilter />
+        <p className="dashboard-range">{reportPeriod === "all" ? t("all") : dateRangeLabel}</p>
+        <StoreFilter lodgeName={lodgeService?.lodgeName ?? t("galaxyLodge")} />
       </div>
 
       <section className="summary-grid" aria-label={t("summary")}>
@@ -87,7 +89,10 @@ export function PortalHome() {
           </span>
           <div>
             <p className="summary-value">
-              0<span className="trend-mark" aria-hidden="true"><TrendIcon direction="down" /></span>
+              {orderSummary.orderCount}
+              <span className="trend-mark" aria-hidden="true">
+                <TrendIcon direction={orderSummary.orderCount > 0 ? "up" : "down"} />
+              </span>
             </p>
             <p className="summary-label">{t("totalOrders")}</p>
           </div>
@@ -98,7 +103,10 @@ export function PortalHome() {
           </span>
           <div>
             <p className="summary-value">
-              ZAR 0.00<span className="trend-mark" aria-hidden="true"><TrendIcon direction="up" /></span>
+              {formatOrderTotal(orderSummary.revenue)}
+              <span className="trend-mark" aria-hidden="true">
+                <TrendIcon direction={orderSummary.revenue > 0 ? "up" : "down"} />
+              </span>
             </p>
             <p className="summary-label">{t("revenue")}</p>
           </div>
@@ -109,7 +117,7 @@ export function PortalHome() {
               <CustomersIcon />
             </span>
             <div>
-              <p className="summary-value">0</p>
+              <p className="summary-value">{orderSummary.customerCount}</p>
               <p className="summary-label">{t("customers")}</p>
             </div>
           </article>
@@ -118,7 +126,7 @@ export function PortalHome() {
               <ThumbIcon />
             </span>
             <div>
-              <p className="summary-value">0</p>
+              <p className="summary-value">{lodgeService?.feedbackNotes.length ?? 0}</p>
               <p className="summary-label">{t("feedback")}</p>
             </div>
           </article>
@@ -149,15 +157,21 @@ export function PortalHome() {
               <span />
               <span />
             </div>
-            <div className="orders-bars" aria-hidden="true">
-              {emptyChartBarHeights.map((barHeight) => (
-                <span key={barHeight} className="orders-bar" style={{ height: `${(barHeight / 50) * 100}%` }} />
-              ))}
+            <div className="orders-bars" aria-hidden={ordersByDate.length === 0}>
+              {(ordersByDate.length > 0 ? ordersByDate.map((dayCount) => dayCount.count) : emptyChartBarHeights).map(
+                (barHeight, barIndex) => (
+                  <span
+                    key={ordersByDate[barIndex]?.orderedOn ?? `empty-${barHeight}`}
+                    className="orders-bar"
+                    style={{ height: `${(barHeight / (ordersByDate.length > 0 ? busiestDay : 50)) * 100}%` }}
+                  />
+                ),
+              )}
             </div>
             <span className="orders-chart-grip" aria-hidden="true">
               <ChartGripIcon />
             </span>
-            <EmptyRecords />
+            {ordersByDate.length === 0 ? <EmptyRecords /> : null}
           </div>
         </div>
       </article>
@@ -195,7 +209,7 @@ function nameFromEmailAddress(emailAddress: string): string {
  * Helper. The date line next to Today, Week, and Month.
  * Week runs Monday through Sunday. Month is the first day through the last day.
  */
-function formatReportRange(period: ReportPeriod, today: Date): string {
+function formatReportRange(period: Exclude<ServicePeriod, "all">, today: Date): string {
   const start = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   const end = new Date(start);
 
@@ -324,9 +338,9 @@ function OrdersFilter() {
 
 /**
  * Control in src/components/portal/PortalHome.tsx.
- * The store menu on the filter row. Only All is available until branches exist.
+ * The store menu on the filter row. The name is the lodge saved in settings.
  */
-function StoreFilter() {
+function StoreFilter({ lodgeName }: { lodgeName: string }) {
   const { t } = useLanguage();
   const { menuOpen, setMenuOpen, menuRef, menuId } = useDismissableMenu();
 
@@ -335,19 +349,20 @@ function StoreFilter() {
       <button
         type="button"
         className="store-filter-button"
+        aria-label={t("storeFilter")}
         aria-expanded={menuOpen}
         aria-haspopup="menu"
         aria-controls={menuId}
         onClick={() => setMenuOpen((currentlyOpen) => !currentlyOpen)}
       >
         <StoreIcon />
-        {t("all")}
+        {lodgeName}
         <ChevronIcon />
       </button>
       {menuOpen ? (
         <div className="orders-filter-menu" id={menuId} role="menu">
           <button type="button" role="menuitem" className="orders-filter-option" onClick={() => setMenuOpen(false)}>
-            {t("all")}
+            {lodgeName}
           </button>
         </div>
       ) : null}
@@ -361,33 +376,6 @@ function InfoMark() {
     <svg className="info-mark" viewBox="0 0 16 16" aria-hidden="true">
       <circle cx="8" cy="8" r="8" fill="#14b8a6" />
       <path fill="#ffffff" d="M7.2 6.8h1.6V12H7.2zM7.1 4h1.8v1.7H7.1z" />
-    </svg>
-  );
-}
-
-/** Presentational helper. QR mark on the welcome bar. */
-function QrIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path fill="currentColor" d="M3 3h8v8H3zm2 2v4h4V5zM13 3h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zM13 13h2v2h-2zm4 0h4v2h-2v2h-2zm-4 4h2v4h-2zm4 2h2v2h-4v-2h2z" />
-    </svg>
-  );
-}
-
-/** Presentational helper. Bag mark on the welcome bar. */
-function BagIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path fill="currentColor" d="M7 8V7a5 5 0 0 1 10 0v1h3v13H4V8zm2 0h6V7a3 3 0 0 0-6 0z" />
-    </svg>
-  );
-}
-
-/** Presentational helper. The arrow on the Open app button. */
-function OpenAppIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      <path fill="currentColor" d="M6 6h5v2H8v8h8v-3h2v5H6zm8 0h4v4h-2V9.4l-4.3 4.3-1.4-1.4L14.6 8H14z" />
     </svg>
   );
 }

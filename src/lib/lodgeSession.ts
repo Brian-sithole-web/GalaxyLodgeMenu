@@ -28,6 +28,23 @@ export function readLodgeSession(): LodgeSession | null {
   }
 }
 
+/**
+ * Helper. The page to open after sign-in.
+ * Only a portal path is accepted, so a table QR cannot send the browser off this site.
+ */
+export function readSafePortalPath(candidate: string | null): string | null {
+  if (!candidate || !candidate.startsWith("/portal")) {
+    return null;
+  }
+  if (candidate.startsWith("//") || candidate.includes("\\") || candidate.includes("://")) {
+    return null;
+  }
+  if (candidate.includes("\n") || candidate.includes("\r")) {
+    return null;
+  }
+  return candidate;
+}
+
 /** Helper. Clears the tab session on sign out. */
 export function clearLodgeSession(): void {
   sessionStorage.removeItem(sessionStorageKey);

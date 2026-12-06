@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { readLodgeSession } from "@/lib/lodgeSession";
@@ -15,16 +15,17 @@ type PortalFrameProps = {
  */
 export function PortalFrame({ children }: PortalFrameProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const [emailAddress, setEmailAddress] = useState("");
 
   useEffect(() => {
     const session = readLodgeSession();
     if (!session) {
-      router.replace("/login");
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
       return;
     }
     setEmailAddress(session.emailAddress);
-  }, [router]);
+  }, [pathname, router]);
 
   if (!emailAddress) {
     return <main className="portal-screen" />;

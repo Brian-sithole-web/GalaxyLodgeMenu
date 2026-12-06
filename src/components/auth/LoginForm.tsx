@@ -12,6 +12,7 @@ import {
   forgetRememberedEmailAddress,
   readRememberedEmailAddress,
   rememberEmailAddress,
+  readSafePortalPath,
   saveLodgeSession,
 } from "@/lib/lodgeSession";
 
@@ -45,7 +46,7 @@ export function LoginForm() {
     setStatusMessage(t("googleSignInLater"));
   }
 
-  /** Event handler. Checks the fields, then saves the email and opens the portal. */
+  /** Event handler. Checks the fields, saves the email, then opens the portal or the table QR that asked for sign-in. */
   function handleSubmit(submitEvent: FormEvent<HTMLFormElement>) {
     submitEvent.preventDefault();
     setStatusMessage("");
@@ -70,7 +71,8 @@ export function LoginForm() {
     }
 
     saveLodgeSession({ emailAddress: trimmedEmailAddress });
-    router.push("/portal");
+    const nextPath = readSafePortalPath(new URLSearchParams(window.location.search).get("next"));
+    router.push(nextPath ?? "/portal");
   }
 
   return (
