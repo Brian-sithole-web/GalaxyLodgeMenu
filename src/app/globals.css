@@ -3728,6 +3728,116 @@ html.lang-ar body {
   opacity: 0.45;
 }
 
+.order-update-hint {
+  margin: -4px 0 0;
+  color: #5c6b7a;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.order-updates-intro h2,
+.order-update-card h3 {
+  margin: 0 0 8px;
+  color: #111111;
+}
+
+.order-updates-intro p,
+.order-update-card p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.order-update-kicker {
+  color: #0f766e;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.order-update-list {
+  display: grid;
+  gap: 16px;
+  margin: 20px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.order-update-card {
+  display: grid;
+  gap: 10px;
+  max-width: 520px;
+  margin-top: 16px;
+  padding: 20px;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.order-update-card label {
+  display: grid;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.order-update-card input {
+  height: 42px;
+  padding: 0 12px;
+  border: 1px solid #d7dee6;
+  border-radius: 8px;
+  font: inherit;
+}
+
+.order-update-email {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.order-update-choices {
+  display: flex;
+  gap: 10px;
+}
+
+.order-update-choices .guest-place,
+.order-update-no {
+  min-width: 96px;
+  padding: 0 16px;
+}
+
+.order-update-no {
+  min-height: 44px;
+  border: 1px solid #d7dee6;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #243044;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.order-update-lines {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.order-update-stage {
+  color: #0f766e;
+  font-weight: 700;
+}
+
+.order-update-empty {
+  margin-top: 16px;
+}
+
+.guest-menu a.order-update-signin {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 16px;
+  padding: 0 18px;
+  color: #f5c518;
+  text-decoration: none;
+}
+
 .lodge-home {
   background:
     radial-gradient(circle at top, rgba(231, 194, 122, 0.16), transparent 28%),

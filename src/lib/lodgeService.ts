@@ -424,6 +424,20 @@ export function patchFoodOrder(lodgeService: LodgeService, orderId: string, patc
   };
 }
 
+/**
+ * Query. Open invoices for the email the guest used to sign in.
+ * Deleted invoices stay out, so the update screen only talks about live orders.
+ */
+export function ordersForGuestEmail(lodgeService: LodgeService, emailAddress: string): FoodOrder[] {
+  const normalizedEmail = emailAddress.trim().toLowerCase();
+  if (!normalizedEmail) {
+    return [];
+  }
+  return lodgeService.orders.filter(
+    (foodOrder) => !foodOrder.deleted && foodOrder.guestEmail.trim().toLowerCase() === normalizedEmail,
+  );
+}
+
 export type GuestOrderRequest = {
   tableId: string | null;
   guestEmail: string;

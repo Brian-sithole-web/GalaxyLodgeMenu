@@ -1,20 +1,22 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { GalaxyLogo } from "@/components/brand/GalaxyLogo";
 import { LodgeHome } from "@/components/guest/LodgeHome";
 import { useLodgeService } from "@/components/floor/useLodgeService";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { isValidEmailAddress } from "@/lib/emailAddress";
-import { readLodgeSession } from "@/lib/lodgeSession";
+import { readGuestUpdateEmail, readLodgeSession, saveGuestUpdateEmail } from "@/lib/lodgeSession";
 import {
   addGuestFeedback,
+  formatOrderTotal,
   liveOrderForTable,
+  ordersForGuestEmail,
   placeGuestOrder,
   type OrderLine,
   type PaymentMethod,
 } from "@/lib/lodgeService";
+import { orderUpdateTemplate } from "@/lib/orderUpdateTemplate";
 import { formatMenuPrice, type MenuCatalog, type MenuItem } from "@/lib/menuCatalog";
 import { useMenuCatalog } from "@/components/menus/useMenuCatalog";
 
@@ -42,12 +44,18 @@ type GuestDish = {
 
 type CartLine = OrderLine;
 
+type GuestMenuProps = {
+  /** The updates page opens straight on the lodge messages. The menu itself starts at home. */
+  initialScreen?: "home" | "menu" | "updates";
+};
+
 /**
  * Client screen in src/components/guest.
  * The customer menu. Adding a dish updates the cart badge and the cart totals.
  * Placing the order writes the same invoice the floor, Food orders, and the dashboard read.
+ * Login asks for the order email. Messages start only after the guest presses Yes.
  */
-export function GuestMenu() {
+export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
   const { t } = useLanguage();
   const { lodgeService, saveLodgeService } = useLodgeService();
   const menuCatalog = useMenuCatalog();
@@ -69,13 +77,20 @@ export function GuestMenu() {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
   const [formError, setFormError] = useState("");
   const [placedInvoiceId, setPlacedInvoiceId] = useState("");
-  const [signedIn, setSignedIn] = useState(false);
-  const [guestScreen, setGuestScreen] = useState<"home" | "menu">("home");
+  const [updateEmail, setUpdateEmail] = useState("");
+  const [emailPendingConfirmation, setEmailPendingConfirmation] = useState("");
+  const [confirmedUpdateEmail, setConfirmedUpdateEmail] = useState("");
+  const [updateEmailError, setUpdateEmailError] = useState("");
+  const [guestScreen, setGuestScreen] = useState<"home" | "menu" | "updates">(initialScreen);
 
   const dishes = useMemo(() => (menuCatalog ? dishesFromCatalog(menuCatalog) : []), [menuCatalog]);
 
   useEffect(() => {
-    setSignedIn(Boolean(readLodgeSession()));
+    const session = readLodgeSession();
+    setConfirmedUpdateEmail(readGuestUpdateEmail());
+    if (session?.emailAddress) {
+      setGuestEmail((currentEmail) => currentEmail || session.emailAddress);
+    }
     const storedCart = window.localStorage.getItem(cartStorageKey);
     if (storedCart) {
       try {
@@ -122,6 +137,39 @@ export function GuestMenu() {
   const cartTotal = cartLines.reduce((total, line) => total + line.quantity * line.unitAmount, 0);
   const selectedTable = lodgeService?.tables.find((diningTable) => diningTable.id === tableId) ?? null;
   const liveOrder = lodgeService && selectedTable ? liveOrderForTable(lodgeService, selectedTable) : null;
+
+  const guestOrders =
+    lodgeService && confirmedUpdateEmail ? ordersForGuestEmail(lodgeService, confirmedUpdateEmail) : [];
+
+  /** Event handler. Opens the email step. Order messages stay hidden until the guest presses Yes. */
+  function openOrderUpdates() {
+    setUpdateEmail((currentEmail) => currentEmail || guestEmail);
+    setGuestScreen("updates");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  /** Event handler. Checks the email, then asks the guest to confirm it. */
+  function handleContinueUpdateEmail() {
+    const trimmedEmail = updateEmail.trim();
+    if (!isValidEmailAddress(trimmedEmail)) {
+      setUpdateEmailError(t("enterValidEmail"));
+      return;
+    }
+    setUpdateEmailError("");
+    setEmailPendingConfirmation(trimmedEmail);
+  }
+
+  /** Event handler. Saves the confirmed email and starts the lodge messages. */
+  function confirmUpdateEmail() {
+    saveGuestUpdateEmail(emailPendingConfirmation);
+    setConfirmedUpdateEmail(emailPendingConfirmation);
+    setEmailPendingConfirmation("");
+  }
+
+  /** Event handler. Returns to the email field so the guest can change it. */
+  function declineUpdateEmail() {
+    setEmailPendingConfirmation("");
+  }
 
   /** Event handler. Adds one priced dish, or removes it when the next count is zero. */
   function setDishQuantity(dish: GuestDish, price: GuestPrice, nextQuantity: number) {
@@ -253,9 +301,13 @@ export function GuestMenu() {
           <button type="button" aria-label={t("tableService")} onClick={() => setCartOpen(true)}>
             <TableIcon />
           </button>
-          <Link className="guest-login" href={signedIn ? "/portal" : "/login"}>
+          <button
+            type="button"
+            className={guestScreen === "updates" ? "guest-login guest-nav-selected" : "guest-login"}
+            onClick={openOrderUpdates}
+          >
             {t("guestLogin")}
-          </Link>
+          </button>
         </nav>
       </header>
 
@@ -267,6 +319,88 @@ export function GuestMenu() {
             window.scrollTo({ top: 0, behavior: "smooth" });
           }}
         />
+      ) : null}
+
+      {guestScreen === "updates" ? (
+        <main className="guest-body order-updates">
+          <header className="order-updates-intro">
+            <p className="order-update-kicker">{t("orderUpdatesSignOff")}</p>
+            <h2>{t("orderUpdatesTitle")}</h2>
+            <p>{t("orderUpdatesLead")}</p>
+          </header>
+          {confirmedUpdateEmail ? null : emailPendingConfirmation ? (
+            <section className="order-update-card">
+              <p>{t("orderUpdatesConfirmPrompt")}</p>
+              <p className="order-update-email">{emailPendingConfirmation}</p>
+              <div className="order-update-choices">
+                <button type="button" className="guest-place" onClick={confirmUpdateEmail}>
+                  {t("orderUpdatesYes")}
+                </button>
+                <button type="button" className="order-update-no" onClick={declineUpdateEmail}>
+                  {t("orderUpdatesNo")}
+                </button>
+              </div>
+            </section>
+          ) : (
+            <form
+              className="order-update-card"
+              onSubmit={(submitEvent) => {
+                submitEvent.preventDefault();
+                handleContinueUpdateEmail();
+              }}
+            >
+              <label>
+                {t("orderUpdatesAskEmail")}
+                <input
+                  type="email"
+                  value={updateEmail}
+                  autoComplete="email"
+                  onChange={(changeEvent) => setUpdateEmail(changeEvent.target.value)}
+                />
+              </label>
+              {updateEmailError ? <p className="guest-error">{updateEmailError}</p> : null}
+              <button type="submit" className="guest-place">
+                {t("orderUpdatesContinue")}
+              </button>
+            </form>
+          )}
+          {confirmedUpdateEmail && guestOrders.length === 0 ? (
+            <p className="order-update-empty">{t("orderUpdatesEmpty")}</p>
+          ) : null}
+          {confirmedUpdateEmail ? (
+            <ul className="order-update-list">
+              {guestOrders.map((foodOrder) => {
+                const template = orderUpdateTemplate(foodOrder.orderProgress);
+                const collectionPlace = foodOrder.deliveryLabel || t("noTableChoice");
+                return (
+                  <li key={foodOrder.id} className="order-update-card">
+                    <p className="order-update-kicker">{t("orderUpdatesSignOff")}</p>
+                    <h3>{t(template.subjectKey)}</h3>
+                    <p>
+                      {t(template.bodyKey, {
+                        lodge: lodgeService?.lodgeName || t("orderUpdatesSignOff"),
+                        invoice: foodOrder.invoiceId,
+                        place: collectionPlace,
+                      })}
+                    </p>
+                    {foodOrder.lines.length > 0 ? (
+                      <ul className="order-update-lines">
+                        {foodOrder.lines.map((line) => (
+                          <li key={`${foodOrder.id}-${line.itemId}`}>
+                            {line.quantity} × {line.itemName}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    <p className="order-update-stage">
+                      {t(foodOrder.orderProgress)} · {formatOrderTotal(foodOrder.totalAmount)}
+                    </p>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+        </main>
       ) : null}
 
       {guestScreen === "menu" ? (
@@ -428,6 +562,7 @@ export function GuestMenu() {
                 onChange={(changeEvent) => setGuestEmail(changeEvent.target.value)}
               />
             </label>
+            <p className="order-update-hint">{t("orderUpdatesEmailHint")}</p>
             <label>
               {t("paymentFilter")}
               <select
