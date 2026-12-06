@@ -252,7 +252,6 @@ export const englishMessages = {
   orderStatus: "Order status",
   applyFilter: "Apply Filter",
   resetFilter: "Reset Filter",
-  rowsPerPage: "Rows per pages",
   paid: "Paid",
   unpaid: "Unpaid",
   completed: "Completed",
