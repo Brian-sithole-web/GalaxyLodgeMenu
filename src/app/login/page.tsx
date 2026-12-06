@@ -5,7 +5,7 @@ import { AuthTitle } from "@/components/i18n/AuthTitle";
 /** Page in src/app/login. The first screen of the admin: logo, then the sign-in card. */
 export default function LoginPage() {
   return (
-    <AuthScreen>
+    <AuthScreen backdrop="lodge">
       <AuthTitle titleKey="logInTitle" />
       <LoginForm />
     </AuthScreen>
