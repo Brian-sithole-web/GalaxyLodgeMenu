@@ -170,15 +170,78 @@ export function summarizeOrders(orders: FoodOrder[]): OrderSummary {
   };
 }
 
-/** Query. How many open invoices fall on each date, oldest first. The dashboard bars use this. */
-export function orderCountsByDate(orders: FoodOrder[]): { orderedOn: string; count: number }[] {
-  const counts = new Map<string, number>();
+export type DashboardChartMetric = "orders" | "revenue" | "customers";
+
+export type DatedChartPoint = {
+  orderedOn: string;
+  value: number;
+};
+
+/**
+ * Query. One bar per date for the dashboard chart, oldest first.
+ * Orders counts every open invoice. Revenue sums paid invoices.
+ * Customers counts distinct guest emails on that date.
+ */
+export function chartValuesByDate(orders: FoodOrder[], chartMetric: DashboardChartMetric): DatedChartPoint[] {
+  const valuesByDate = new Map<string, number>();
+  const guestsByDate = new Map<string, Set<string>>();
+
   orders.forEach((foodOrder) => {
-    counts.set(foodOrder.orderedOn, (counts.get(foodOrder.orderedOn) ?? 0) + 1);
+    if (chartMetric === "orders") {
+      valuesByDate.set(foodOrder.orderedOn, (valuesByDate.get(foodOrder.orderedOn) ?? 0) + 1);
+      return;
+    }
+
+    if (chartMetric === "revenue") {
+      if (foodOrder.paidStatus !== "paid") {
+        return;
+      }
+      valuesByDate.set(foodOrder.orderedOn, (valuesByDate.get(foodOrder.orderedOn) ?? 0) + foodOrder.totalAmount);
+      return;
+    }
+
+    const guestEmail = foodOrder.guestEmail.trim().toLowerCase();
+    if (guestEmail.length === 0) {
+      return;
+    }
+    const guestsOnDate = guestsByDate.get(foodOrder.orderedOn) ?? new Set<string>();
+    guestsOnDate.add(guestEmail);
+    guestsByDate.set(foodOrder.orderedOn, guestsOnDate);
   });
-  return [...counts.entries()]
-    .sort(([leftDate], [rightDate]) => leftDate.localeCompare(rightDate))
-    .map(([orderedOn, count]) => ({ orderedOn, count }));
+
+  const datedValues =
+    chartMetric === "customers"
+      ? [...guestsByDate.entries()].map(([orderedOn, guestsOnDate]) => ({ orderedOn, value: guestsOnDate.size }))
+      : [...valuesByDate.entries()].map(([orderedOn, value]) => ({ orderedOn, value }));
+
+  return datedValues.sort((leftPoint, rightPoint) => leftPoint.orderedOn.localeCompare(rightPoint.orderedOn));
+}
+
+export type ChartTableRow = {
+  orderedOn: string;
+  orderCount: number;
+  revenue: number;
+  customerCount: number;
+};
+
+/**
+ * Query. One row per date for the chart download.
+ * The same three counts the dashboard chart can draw, side by side, oldest first.
+ */
+export function chartTableByDate(orders: FoodOrder[]): ChartTableRow[] {
+  const orderValues = new Map(chartValuesByDate(orders, "orders").map((chartPoint) => [chartPoint.orderedOn, chartPoint.value]));
+  const revenueValues = new Map(chartValuesByDate(orders, "revenue").map((chartPoint) => [chartPoint.orderedOn, chartPoint.value]));
+  const customerValues = new Map(
+    chartValuesByDate(orders, "customers").map((chartPoint) => [chartPoint.orderedOn, chartPoint.value]),
+  );
+  const orderedDates = [...new Set([...orderValues.keys(), ...revenueValues.keys(), ...customerValues.keys()])].sort();
+
+  return orderedDates.map((orderedOn) => ({
+    orderedOn,
+    orderCount: orderValues.get(orderedOn) ?? 0,
+    revenue: revenueValues.get(orderedOn) ?? 0,
+    customerCount: customerValues.get(orderedOn) ?? 0,
+  }));
 }
 
 /** Command. Renames the lodge. Stores, the dashboard, and settings read this name. */

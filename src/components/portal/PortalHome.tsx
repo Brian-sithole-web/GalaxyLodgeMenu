@@ -2,14 +2,18 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { useLodgeService } from "@/components/floor/useLodgeService";
+import { downloadChartFile } from "@/components/portal/chartDownload";
 import { IntroActions } from "@/components/portal/IntroActions";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { readLodgeSession } from "@/lib/lodgeSession";
 import {
+  chartTableByDate,
+  chartValuesByDate,
   formatOrderTotal,
-  orderCountsByDate,
   ordersForPeriod,
   summarizeOrders,
+  type ChartTableRow,
+  type DashboardChartMetric,
   type ServicePeriod,
 } from "@/lib/lodgeService";
 
@@ -28,14 +32,19 @@ const reportPeriods: { id: ServicePeriod; labelKey: "today" | "week" | "month" |
  */
 export function PortalHome() {
   const [reportPeriod, setReportPeriod] = useState<ServicePeriod>("all");
+  const [chartMetric, setChartMetric] = useState<DashboardChartMetric>("orders");
   const [dateRangeLabel, setDateRangeLabel] = useState("");
   const { t } = useLanguage();
   const { lodgeService } = useLodgeService();
   const [greetingName, setGreetingName] = useState("");
   const periodOrders = lodgeService ? ordersForPeriod(lodgeService.orders, reportPeriod, new Date()) : [];
   const orderSummary = summarizeOrders(periodOrders);
-  const ordersByDate = orderCountsByDate(periodOrders);
-  const busiestDay = Math.max(1, ...ordersByDate.map((dayCount) => dayCount.count));
+  const chartPoints = chartValuesByDate(periodOrders, chartMetric);
+  const chartRows = chartTableByDate(periodOrders);
+  const peakChartValue = Math.max(0, ...chartPoints.map((chartPoint) => chartPoint.value));
+  const axisCeiling = chartPoints.length > 0 ? niceChartCeiling(peakChartValue) : 50;
+  const axisTicks = [5, 4, 3, 2, 1, 0].map((step) => (axisCeiling * step) / 5);
+  const chartTitleKey = chartMetric === "orders" ? "totalOrders" : chartMetric;
 
   useEffect(() => {
     const session = readLodgeSession();
@@ -136,17 +145,14 @@ export function PortalHome() {
       <section className="dashboard-board" aria-label={t("dashboardCharts")}>
       <article className="dashboard-card orders-card">
         <header className="orders-card-header">
-          <h2>{t("totalOrders")}</h2>
-          <OrdersFilter />
+          <h2>{t(chartTitleKey)}</h2>
+          <OrdersFilter chartMetric={chartMetric} onChartMetricChange={setChartMetric} />
         </header>
         <div className="orders-plot">
           <div className="orders-y-axis" aria-hidden="true">
-            <span>50</span>
-            <span>40</span>
-            <span>30</span>
-            <span>20</span>
-            <span>10</span>
-            <span>0</span>
+            {axisTicks.map((axisTick) => (
+              <span key={axisTick}>{formatAxisTick(axisTick)}</span>
+            ))}
           </div>
           <div className="orders-plot-area">
             <div className="orders-grid" aria-hidden="true">
@@ -157,21 +163,28 @@ export function PortalHome() {
               <span />
               <span />
             </div>
-            <div className="orders-bars" aria-hidden={ordersByDate.length === 0}>
-              {(ordersByDate.length > 0 ? ordersByDate.map((dayCount) => dayCount.count) : emptyChartBarHeights).map(
+            <div className="orders-bars" aria-hidden={chartPoints.length === 0}>
+              {(chartPoints.length > 0 ? chartPoints.map((chartPoint) => chartPoint.value) : emptyChartBarHeights).map(
                 (barHeight, barIndex) => (
                   <span
-                    key={ordersByDate[barIndex]?.orderedOn ?? `empty-${barHeight}`}
+                    key={chartPoints[barIndex]?.orderedOn ?? `empty-${barHeight}`}
                     className="orders-bar"
-                    style={{ height: `${(barHeight / (ordersByDate.length > 0 ? busiestDay : 50)) * 100}%` }}
+                    style={{ height: `${(barHeight / (chartPoints.length > 0 ? axisCeiling : 50)) * 100}%` }}
                   />
                 ),
               )}
             </div>
-            <span className="orders-chart-grip" aria-hidden="true">
-              <ChartGripIcon />
-            </span>
-            {ordersByDate.length === 0 ? <EmptyRecords /> : null}
+            {chartPoints.length === 0 ? <EmptyRecords /> : null}
+            <ChartDownloadMenu
+              chartRows={chartRows}
+              chartMetric={chartMetric}
+              chartTitle={t(chartTitleKey)}
+              periodLabel={reportPeriod === "all" ? t("all") : dateRangeLabel}
+              axisCeiling={axisCeiling}
+              orderCount={orderSummary.orderCount}
+              revenue={orderSummary.revenue}
+              customerCount={orderSummary.customerCount}
+            />
           </div>
         </div>
       </article>
@@ -276,6 +289,38 @@ function useDismissableMenu() {
 /** Heights of the faint bars drawn behind the empty message. They are a chart silhouette, not live totals. */
 const emptyChartBarHeights = [10, 7, 20, 15, 29, 40, 35];
 
+const chartMetrics: { id: DashboardChartMetric; labelKey: "orders" | "revenue" | "customers" }[] = [
+  { id: "orders", labelKey: "orders" },
+  { id: "revenue", labelKey: "revenue" },
+  { id: "customers", labelKey: "customers" },
+];
+
+/**
+ * Helper. Rounds the chart top up to a clean step so the axis labels stay even.
+ * Small counts keep the 5 or 50 scale the empty chart already uses.
+ */
+function niceChartCeiling(peakValue: number): number {
+  if (peakValue <= 5) {
+    return 5;
+  }
+  if (peakValue <= 10) {
+    return 10;
+  }
+  if (peakValue <= 50) {
+    return 50;
+  }
+
+  const magnitude = 10 ** Math.floor(Math.log10(peakValue));
+  const normalizedPeak = peakValue / magnitude;
+  const niceNormalized = normalizedPeak <= 2 ? 2 : normalizedPeak <= 5 ? 5 : 10;
+  return niceNormalized * magnitude;
+}
+
+/** Helper. Writes an axis tick as a whole number. The scale is already a clean step. */
+function formatAxisTick(axisTick: number): string {
+  return String(Math.round(axisTick));
+}
+
 /**
  * Presentational component in src/components/portal/PortalHome.tsx.
  * One of the two stacked cards on the right of the dashboard.
@@ -306,30 +351,52 @@ function EmptyRecords() {
 
 /**
  * Control in src/components/portal/PortalHome.tsx.
- * The Orders menu on the Total Orders card. It only offers Orders, which is the chart on this screen.
+ * The chart menu on the dashboard plot. Orders, Revenue, and Customers each redraw the bars.
  */
-function OrdersFilter() {
+function OrdersFilter({
+  chartMetric,
+  onChartMetricChange,
+}: {
+  chartMetric: DashboardChartMetric;
+  onChartMetricChange: (chartMetric: DashboardChartMetric) => void;
+}) {
   const { t } = useLanguage();
   const { menuOpen, setMenuOpen, menuRef, menuId } = useDismissableMenu();
+  const selectedMetric = chartMetrics.find((metric) => metric.id === chartMetric) ?? chartMetrics[0];
 
   return (
     <div className="orders-filter" ref={menuRef}>
       <button
         type="button"
-        className="orders-filter-button"
+        className={menuOpen ? "orders-filter-button open" : "orders-filter-button"}
         aria-expanded={menuOpen}
         aria-haspopup="menu"
         aria-controls={menuId}
         onClick={() => setMenuOpen((currentlyOpen) => !currentlyOpen)}
       >
-        {t("orders")}
+        {t(selectedMetric.labelKey)}
         <ChevronIcon />
       </button>
       {menuOpen ? (
         <div className="orders-filter-menu" id={menuId} role="menu">
-          <button type="button" role="menuitem" className="orders-filter-option" onClick={() => setMenuOpen(false)}>
-            {t("orders")}
-          </button>
+          {chartMetrics.map((metric) => {
+            const selected = metric.id === chartMetric;
+            return (
+              <button
+                key={metric.id}
+                type="button"
+                role="menuitemradio"
+                aria-checked={selected}
+                className={selected ? "orders-filter-option selected" : "orders-filter-option"}
+                onClick={() => {
+                  onChartMetricChange(metric.id);
+                  setMenuOpen(false);
+                }}
+              >
+                {t(metric.labelKey)}
+              </button>
+            );
+          })}
         </div>
       ) : null}
     </div>
@@ -361,7 +428,7 @@ function StoreFilter({ lodgeName }: { lodgeName: string }) {
       </button>
       {menuOpen ? (
         <div className="orders-filter-menu" id={menuId} role="menu">
-          <button type="button" role="menuitem" className="orders-filter-option" onClick={() => setMenuOpen(false)}>
+          <button type="button" role="menuitem" className="orders-filter-option selected" onClick={() => setMenuOpen(false)}>
             {lodgeName}
           </button>
         </div>
@@ -455,6 +522,92 @@ function ClocheIcon() {
       <rect x="46.4" y="27.6" width="3.2" height="4.2" rx="1.2" fill="currentColor" />
       <ellipse cx="48" cy="54.5" rx="26" ry="5.2" fill="currentColor" />
     </svg>
+  );
+}
+
+const chartDownloadChoices = [
+  { id: "svg", labelKey: "downloadSvg" },
+  { id: "png", labelKey: "downloadPng" },
+  { id: "csv", labelKey: "downloadCsv" },
+] as const;
+
+/**
+ * Control in src/components/portal/PortalHome.tsx.
+ * The menu on the chart lines. SVG and PNG save the picture. CSV saves the same numbers as a spreadsheet.
+ */
+function ChartDownloadMenu({
+  chartRows,
+  chartMetric,
+  chartTitle,
+  periodLabel,
+  axisCeiling,
+  orderCount,
+  revenue,
+  customerCount,
+}: {
+  chartRows: ChartTableRow[];
+  chartMetric: DashboardChartMetric;
+  chartTitle: string;
+  periodLabel: string;
+  axisCeiling: number;
+  orderCount: number;
+  revenue: number;
+  customerCount: number;
+}) {
+  const { t } = useLanguage();
+  const { menuOpen, setMenuOpen, menuRef, menuId } = useDismissableMenu();
+
+  /** Event handler. Builds the chosen file from the invoices already on this chart, then closes the menu. */
+  function handleDownload(format: "svg" | "png" | "csv") {
+    downloadChartFile(
+      format,
+      chartRows,
+      chartMetric,
+      axisCeiling,
+      {
+        title: chartTitle,
+        periodHeading: t("reportPeriod"),
+        periodLabel: periodLabel || t("all"),
+        date: t("chartDate"),
+        orders: t("orders"),
+        revenue: t("revenue"),
+        customers: t("customers"),
+        noRecords: t("noRecords"),
+      },
+      { orderCount, revenue, customerCount },
+    );
+    setMenuOpen(false);
+  }
+
+  return (
+    <div className="orders-chart-grip" ref={menuRef}>
+      <button
+        type="button"
+        className="orders-chart-grip-button"
+        aria-label={t("downloadChart")}
+        aria-expanded={menuOpen}
+        aria-haspopup="menu"
+        aria-controls={menuId}
+        onClick={() => setMenuOpen((currentlyOpen) => !currentlyOpen)}
+      >
+        <ChartGripIcon />
+      </button>
+      {menuOpen ? (
+        <div className="chart-download-menu" id={menuId} role="menu">
+          {chartDownloadChoices.map((choice) => (
+            <button
+              key={choice.id}
+              type="button"
+              role="menuitem"
+              className="chart-download-option"
+              onClick={() => handleDownload(choice.id)}
+            >
+              {t(choice.labelKey)}
+            </button>
+          ))}
+        </div>
+      ) : null}
+    </div>
   );
 }
 

@@ -37,8 +37,16 @@ export function AdminShell({ emailAddress, children }: AdminShellProps) {
   const router = useRouter();
   const { t } = useLanguage();
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [navigationReady, setNavigationReady] = useState(false);
   const [darkTheme, setDarkTheme] = useState(false);
   const [fullscreen, setFullscreen] = useState(false);
+
+  useEffect(() => {
+    if (window.matchMedia("(max-width: 800px)").matches) {
+      setSidebarOpen(false);
+    }
+    setNavigationReady(true);
+  }, []);
 
   useEffect(() => {
     /** Event handler. Keeps the fullscreen icon in step with the browser. */
@@ -67,8 +75,25 @@ export function AdminShell({ emailAddress, children }: AdminShellProps) {
 
   const pageTitle = t(titleKeyForPath(pathname));
 
+  /** Event handler. Closes the phone menu after a section is chosen. A wide screen keeps it open. */
+  function closeNavigationOnPhone() {
+    if (window.matchMedia("(max-width: 800px)").matches) {
+      setSidebarOpen(false);
+    }
+  }
+
+  const shellClassName = [
+    darkTheme ? "admin-shell dark" : "admin-shell",
+    navigationReady ? "nav-ready" : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
-    <div className={darkTheme ? "admin-shell dark" : "admin-shell"}>
+    <div className={shellClassName}>
+      {sidebarOpen ? (
+        <button type="button" className="admin-sidebar-backdrop" aria-label={t("toggleNavigation")} onClick={() => setSidebarOpen(false)} />
+      ) : null}
       <aside className={sidebarOpen ? "admin-sidebar" : "admin-sidebar collapsed"}>
         <Link href="/portal" className="admin-brand">
           <GalaxyLogo width={168} />
@@ -84,6 +109,7 @@ export function AdminShell({ emailAddress, children }: AdminShellProps) {
                 key={navigationItem.href}
                 href={navigationItem.href}
                 className={active ? "admin-nav-link active" : "admin-nav-link"}
+                onClick={closeNavigationOnPhone}
               >
                 <NavIcon name={navigationItem.icon} />
                 <span>{t(navigationItem.labelKey)}</span>

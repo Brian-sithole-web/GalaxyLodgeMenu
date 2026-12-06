@@ -1469,9 +1469,19 @@ html.lang-ar body {
   cursor: pointer;
 }
 
+.orders-filter-button.open {
+  border-color: #14b8a6;
+  box-shadow: 0 0 0 1px #14b8a6;
+}
+
 .orders-filter-button svg {
   width: 12px;
   height: 12px;
+  transition: transform 0.15s ease;
+}
+
+.orders-filter-button.open svg {
+  transform: rotate(180deg);
 }
 
 .orders-filter-menu {
@@ -1479,31 +1489,43 @@ html.lang-ar body {
   top: calc(100% + 6px);
   right: 0;
   z-index: 3;
-  min-width: 140px;
-  padding: 6px;
+  min-width: 148px;
+  padding: 8px;
   border: 1px solid var(--dash-border);
-  border-radius: 8px;
+  border-radius: 10px;
   background: var(--dash-card);
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14);
 }
 
 .orders-filter-option {
   width: 100%;
-  height: 32px;
-  padding: 0 10px;
+  height: 36px;
+  padding: 0 12px;
   border: 0;
-  border-radius: 6px;
-  background: rgba(20, 184, 166, 0.12);
-  color: #0f766e;
+  border-radius: 8px;
+  background: transparent;
+  color: #334155;
   font-size: 14px;
   font-weight: 500;
   text-align: left;
   cursor: pointer;
 }
 
+.orders-filter-option:hover,
+.orders-filter-option:focus-visible {
+  background: #f1f5f9;
+}
+
+.orders-filter-option.selected,
+.orders-filter-option.selected:hover,
+.orders-filter-option.selected:focus-visible {
+  background: #c8f6ee;
+  color: #1e293b;
+}
+
 .orders-plot {
   display: grid;
-  grid-template-columns: 40px minmax(0, 1fr);
+  grid-template-columns: 46px minmax(0, 1fr);
   flex: 1;
   min-height: 280px;
   padding: 12px 16px 18px 8px;
@@ -1560,16 +1582,66 @@ html.lang-ar body {
 
 .orders-chart-grip {
   position: absolute;
-  top: 2px;
-  right: 4px;
-  z-index: 2;
+  top: 0;
+  right: 0;
+  z-index: 4;
   color: var(--dash-label);
+}
+
+.orders-chart-grip-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.orders-chart-grip-button:hover,
+.orders-chart-grip-button[aria-expanded="true"] {
+  background: #f1f5f9;
 }
 
 .orders-chart-grip svg {
   display: block;
   width: 16px;
   height: 12px;
+}
+
+.chart-download-menu {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 0;
+  z-index: 5;
+  min-width: 168px;
+  padding: 6px 0;
+  border: 1px solid #e6ebf2;
+  border-radius: 6px;
+  background: #ffffff;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+}
+
+.chart-download-option {
+  display: block;
+  width: 100%;
+  padding: 8px 16px;
+  border: 0;
+  background: transparent;
+  color: #3f4756;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.chart-download-option:hover,
+.chart-download-option:focus-visible {
+  background: #f8fafc;
 }
 
 .insight-card {
@@ -4224,6 +4296,213 @@ html.lang-ar body {
   border-color: #111111;
   background: #111111;
   color: #f5c518;
+}
+
+.admin-sidebar-backdrop {
+  display: none;
+}
+
+@media (max-width: 800px) {
+  .admin-sidebar,
+  .admin-sidebar.collapsed {
+    position: fixed;
+    z-index: 40;
+    top: 0;
+    bottom: 0;
+    display: flex;
+    height: 100%;
+    inset-inline-start: 0;
+    overflow: auto;
+    transform: translateX(-105%);
+  }
+
+  html[dir="rtl"] .admin-sidebar,
+  html[dir="rtl"] .admin-sidebar.collapsed {
+    transform: translateX(105%);
+  }
+
+  .admin-shell.nav-ready .admin-sidebar:not(.collapsed) {
+    transform: none;
+    box-shadow: 8px 0 24px rgba(15, 23, 42, 0.18);
+  }
+
+  .admin-sidebar-backdrop {
+    position: fixed;
+    z-index: 35;
+    inset: 0;
+    display: block;
+    border: 0;
+    background: rgba(15, 23, 42, 0.45);
+    cursor: pointer;
+  }
+
+  .admin-toolbar {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    height: auto;
+    min-height: 56px;
+    gap: 8px;
+  }
+
+  .admin-page-title {
+    min-width: 0;
+    overflow: hidden;
+    font-size: 16px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .admin-toolbar-actions {
+    gap: 6px;
+  }
+
+  .admin-page {
+    padding: 12px;
+  }
+
+  .menu-board {
+    margin: -12px;
+    min-height: calc(100vh - 56px);
+  }
+
+  .menu-board-tabs,
+  .menu-board-tablist {
+    overflow-x: auto;
+  }
+
+  .menu-board-tab {
+    flex-shrink: 0;
+  }
+
+  .menu-tile,
+  .menu-tile-add {
+    width: min(100%, 360px);
+  }
+
+  .menu-board-footer,
+  .menu-board-toolbar,
+  .menu-connect-hint {
+    align-items: flex-start;
+  }
+
+  .menu-connect-hint {
+    height: auto;
+  }
+
+  .editor-columns {
+    grid-template-columns: 1fr;
+  }
+
+  .language-list {
+    width: min(280px, calc(100vw - 24px));
+  }
+
+  .guest-bar {
+    flex-wrap: wrap;
+    gap: 8px 12px;
+    padding: 10px 12px;
+  }
+
+  .guest-nav {
+    width: 100%;
+    gap: 10px;
+    overflow-x: auto;
+  }
+
+  .guest-nav button,
+  .guest-login {
+    flex-shrink: 0;
+    font-size: 12px;
+    letter-spacing: 0.02em;
+  }
+
+  .guest-body,
+  .order-updates {
+    width: min(1120px, calc(100% - 24px));
+  }
+
+  .guest-categories {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+  }
+
+  .guest-categories button {
+    flex-shrink: 0;
+  }
+
+  .guest-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .guest-drawer {
+    width: 100%;
+  }
+
+  .order-update-card,
+  .order-update-list {
+    max-width: 100%;
+  }
+
+  .lodge-hero {
+    min-height: 70vh;
+  }
+
+  .lodge-hero-copy {
+    width: min(720px, calc(100% - 32px));
+    margin: 0 0 28px 16px;
+  }
+
+  .lodge-hero h2,
+  .lodge-copy h2,
+  .lodge-card h2,
+  .lodge-gallery h2 {
+    font-size: clamp(28px, 9vw, 42px);
+  }
+
+  .lodge-intro,
+  .lodge-gallery,
+  .lodge-about,
+  .lodge-why,
+  .lodge-contact {
+    width: min(1120px, calc(100% - 28px));
+  }
+
+  .lodge-intro {
+    padding-top: 40px;
+  }
+
+  .lodge-card {
+    padding: 20px;
+  }
+
+  .auth-screen {
+    padding: 16px 12px 24px;
+  }
+
+  .auth-card {
+    padding: 24px 16px 20px;
+  }
+
+  .dialog-card,
+  .dialog-card.wide {
+    width: 100%;
+  }
+
+  .food-orders-tabs {
+    overflow-x: auto;
+  }
+
+  .food-orders-tab {
+    flex-shrink: 0;
+  }
+
+  .guest-plus,
+  .guest-stepper button {
+    width: 40px;
+    height: 40px;
+  }
 }
 
 .admin-shell.dark .feedback-panel {

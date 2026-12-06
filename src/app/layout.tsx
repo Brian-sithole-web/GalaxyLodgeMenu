@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Noto_Sans_Arabic, Roboto } from "next/font/google";
 import { LanguageProvider } from "@/components/i18n/LanguageProvider";
 import "./globals.css";
@@ -17,6 +17,12 @@ const arabic = Noto_Sans_Arabic({
 export const metadata: Metadata = {
   title: "Galaxy Lodge Menu | Admin",
   description: "Admin panel for Galaxy Lodge Menu.",
+};
+
+/** Tells a phone to use its real width, so the layout can fit the screen. */
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
 };
 
 /**
