@@ -103,6 +103,146 @@ function createPriceOption(label: string, amount: string): PriceOption {
   return { id: createMenuRecordId(), label, amount };
 }
 
+type LodgeDish = {
+  id: string;
+  categoryName: "Cocktails" | "Lodge plates";
+  name: string;
+  description: string;
+  photoPath: string;
+  amount: string;
+  unit: string;
+  prepTimeMinutes: string;
+  serviceModes: string[];
+  ingredientWarnings: string[];
+  featured: boolean;
+};
+
+const lodgeDishCategoryDescriptions: Record<LodgeDish["categoryName"], string> = {
+  Cocktails: "Cold drinks from the lodge bar.",
+  "Lodge plates": "Main meals from the lodge kitchen.",
+};
+
+const lodgeDishes: LodgeDish[] = [
+  {
+    id: "dish-frozen-lemon",
+    categoryName: "Cocktails",
+    name: "Frozen lemon cocktail",
+    description: "A frozen lemon drink in a salt-rimmed glass, finished with a fresh lemon wheel.",
+    photoPath: "/menu/frozen-lemon.jpg",
+    amount: "65",
+    unit: "glass",
+    prepTimeMinutes: "5",
+    serviceModes: ["Dine-in", "Takeaway"],
+    ingredientWarnings: [],
+    featured: true,
+  },
+  {
+    id: "dish-tropical-sunset",
+    categoryName: "Cocktails",
+    name: "Tropical sunset",
+    description: "A tall orange-and-red cooler, served with grapes and a straw.",
+    photoPath: "/menu/tropical-sunset.jpg",
+    amount: "70",
+    unit: "glass",
+    prepTimeMinutes: "5",
+    serviceModes: ["Dine-in", "Takeaway"],
+    ingredientWarnings: [],
+    featured: true,
+  },
+  {
+    id: "dish-salt-rim-margarita",
+    categoryName: "Cocktails",
+    name: "Salt-rim margarita",
+    description: "A pale citrus margarita with a salt rim. Ask for it classic, or frozen with lemon.",
+    photoPath: "/menu/salt-rim-margarita.jpg",
+    amount: "65",
+    unit: "glass",
+    prepTimeMinutes: "5",
+    serviceModes: ["Dine-in", "Takeaway"],
+    ingredientWarnings: [],
+    featured: false,
+  },
+  {
+    id: "dish-blue-lagoon",
+    categoryName: "Cocktails",
+    name: "Blue lagoon",
+    description: "A tall blue cooler over ice, served with lemon and a straw.",
+    photoPath: "/menu/blue-lagoon.jpg",
+    amount: "70",
+    unit: "glass",
+    prepTimeMinutes: "5",
+    serviceModes: ["Dine-in", "Takeaway"],
+    ingredientWarnings: [],
+    featured: false,
+  },
+  {
+    id: "dish-berry-freeze",
+    categoryName: "Cocktails",
+    name: "Berry freeze",
+    description: "A frozen red berry drink in a wide glass, served with grapes and a straw.",
+    photoPath: "/menu/berry-freeze.jpg",
+    amount: "72",
+    unit: "glass",
+    prepTimeMinutes: "5",
+    serviceModes: ["Dine-in", "Takeaway"],
+    ingredientWarnings: [],
+    featured: true,
+  },
+  {
+    id: "dish-pap-and-stew",
+    categoryName: "Lodge plates",
+    name: "Pap and stew",
+    description: "Maize pap with a rich stew, beetroot, and a fresh salad.",
+    photoPath: "/menu/pap-and-stew.jpg",
+    amount: "145",
+    unit: "plate",
+    prepTimeMinutes: "20",
+    serviceModes: ["Dine-in", "Takeaway", "Delivery"],
+    ingredientWarnings: [],
+    featured: true,
+  },
+  {
+    id: "dish-seafood-platter",
+    categoryName: "Lodge plates",
+    name: "Seafood platter",
+    description: "Prawns, fried fish, calamari rings, and yellow rice on one plate.",
+    photoPath: "/menu/seafood-platter.jpg",
+    amount: "245",
+    unit: "plate",
+    prepTimeMinutes: "25",
+    serviceModes: ["Dine-in", "Takeaway", "Delivery"],
+    ingredientWarnings: ["Fish"],
+    featured: true,
+  },
+];
+
+/** Helper. One pictured lodge dish, with a stable id so a saved menu is not given the same dish twice. */
+function menuItemFromLodgeDish(dish: LodgeDish): MenuItem {
+  return {
+    id: dish.id,
+    name: dish.name,
+    description: dish.description,
+    photoDataUrl: dish.photoPath,
+    labels: ["New"],
+    serviceModes: dish.serviceModes,
+    size: "1",
+    unit: dish.unit,
+    prepTimeMinutes: dish.prepTimeMinutes,
+    ingredientWarnings: dish.ingredientWarnings,
+    featured: dish.featured,
+    soldOut: false,
+    visible: true,
+    prices: [{ id: `${dish.id}-price`, label: "Regular", amount: dish.amount }],
+    modifierGroupIds: [],
+    localizedName: "",
+    localizedDescription: "",
+  };
+}
+
+function lodgeDishesFor(categoryName: LodgeDish["categoryName"]): MenuItem[] {
+  return lodgeDishes.filter((dish) => dish.categoryName === categoryName).map(menuItemFromLodgeDish);
+}
+
 function createMenuItem(
   details: Omit<MenuItem, "id" | "prices" | "photoDataUrl"> & {
     prices: Array<Omit<PriceOption, "id">>;
@@ -190,6 +330,7 @@ function createSeedCatalog(): MenuCatalog {
             localizedName: "",
             localizedDescription: "",
           }),
+          ...lodgeDishesFor("Lodge plates"),
         ],
       },
       {
@@ -218,6 +359,14 @@ function createSeedCatalog(): MenuCatalog {
           }),
         ],
       },
+      {
+        id: "category-cocktails",
+        name: "Cocktails",
+        description: lodgeDishCategoryDescriptions.Cocktails,
+        visible: true,
+        modifierGroupIds: [],
+        items: lodgeDishesFor("Cocktails"),
+      },
     ],
   };
 
@@ -242,10 +391,64 @@ export function readMenuCatalog(): MenuCatalog {
     if (!Array.isArray(parsedCatalog.menus) || !Array.isArray(parsedCatalog.archivedMenus)) {
       return createSeedCatalog();
     }
-    return withDishPhotos(parsedCatalog);
+    const savedCatalog = withDishPhotos(parsedCatalog);
+    const catalogWithLodgeDishes = ensureLodgeDishes(savedCatalog);
+    if (catalogWithLodgeDishes !== savedCatalog) {
+      writeMenuCatalog(catalogWithLodgeDishes);
+    }
+    return catalogWithLodgeDishes;
   } catch {
     return createSeedCatalog();
   }
+}
+
+/**
+ * Helper. Adds the pictured lodge dishes to a menu that was saved before these photos existed.
+ * A dish that is already on the menu, including in the archive, is left as the lodge saved it.
+ */
+function ensureLodgeDishes(catalog: MenuCatalog): MenuCatalog {
+  const missingDishes = lodgeDishes.filter((dish) => !catalogHasDish(catalog, dish.id));
+  if (missingDishes.length === 0 || catalog.menus.length === 0) {
+    return catalog;
+  }
+
+  const targetMenuId = catalog.menus.some((menu) => menu.id === "galaxy-lodge-menu")
+    ? "galaxy-lodge-menu"
+    : catalog.menus[0].id;
+
+  return {
+    ...catalog,
+    menus: catalog.menus.map((menu) => {
+      if (menu.id !== targetMenuId) {
+        return menu;
+      }
+
+      const categories = menu.categories.map((category) => ({ ...category, items: [...category.items] }));
+      for (const dish of missingDishes) {
+        let category = categories.find((currentCategory) => currentCategory.name === dish.categoryName);
+        if (!category) {
+          category = {
+            id: dish.categoryName === "Cocktails" ? "category-cocktails" : createMenuRecordId(),
+            name: dish.categoryName,
+            description: lodgeDishCategoryDescriptions[dish.categoryName],
+            visible: true,
+            modifierGroupIds: [],
+            items: [],
+          };
+          categories.push(category);
+        }
+        category.items.push(menuItemFromLodgeDish(dish));
+      }
+
+      return { ...menu, categories };
+    }),
+  };
+}
+
+function catalogHasDish(catalog: MenuCatalog, dishId: string): boolean {
+  return [...catalog.menus, ...catalog.archivedMenus].some((menu) =>
+    (menu.categories ?? []).some((category) => (category.items ?? []).some((item) => item.id === dishId)),
+  );
 }
 
 /** Helper. Older saved dishes have no picture. A blank picture stays off the guest card until the admin adds one. */
