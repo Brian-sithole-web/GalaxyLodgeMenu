@@ -6,5 +6,5 @@ import { GuestMenu } from "@/components/guest/GuestMenu";
  * It stays outside the admin shell so a guest does not need to sign in.
  */
 export default function GuestMenuPage() {
-  return <GuestMenu />;
+  return <GuestMenu initialScreen="menu" />;
 }

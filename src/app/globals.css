@@ -1210,6 +1210,7 @@ html.lang-ar body {
 
 .store-filter {
   position: relative;
+  justify-self: start;
 }
 
 .store-filter-button {
@@ -1218,7 +1219,6 @@ html.lang-ar body {
   gap: 8px;
   min-width: 124px;
   padding: 0 14px;
-  border: 0;
   color: #334155;
   font-size: 15px;
   font-weight: 600;
@@ -1232,6 +1232,37 @@ html.lang-ar body {
   width: 12px;
   height: 12px;
   margin-left: auto;
+  color: #94a3b8;
+  transition: transform 0.15s ease;
+}
+
+.store-filter-button.open svg:last-child {
+  transform: rotate(180deg);
+}
+
+.store-filter-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 8;
+  min-width: 100%;
+  width: max-content;
+  padding: 8px;
+  border: 1px solid #e7edf3;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+}
+
+.store-filter-menu .orders-filter-option {
+  white-space: nowrap;
+}
+
+.store-filter-menu .orders-filter-option.selected,
+.store-filter-menu .orders-filter-option.selected:hover,
+.store-filter-menu .orders-filter-option.selected:focus-visible {
+  background: rgba(20, 184, 166, 0.12);
+  color: #334155;
 }
 
 .summary-grid {
@@ -2343,6 +2374,7 @@ html.lang-ar body {
 .admin-shell.dark .period-button,
 .admin-shell.dark .dashboard-range,
 .admin-shell.dark .store-filter-button,
+.admin-shell.dark .store-filter-menu,
 .admin-shell.dark .dashboard-icon-button,
 .admin-shell.dark .summary-card.feedback {
   background: #17212b;
@@ -2359,6 +2391,17 @@ html.lang-ar body {
 .admin-shell.dark .dashboard-range,
 .admin-shell.dark .summary-card.feedback .summary-label {
   color: #94a3b8;
+}
+
+.admin-shell.dark .store-filter-menu .orders-filter-option {
+  color: #e5e7eb;
+}
+
+.admin-shell.dark .store-filter-menu .orders-filter-option.selected,
+.admin-shell.dark .store-filter-menu .orders-filter-option.selected:hover,
+.admin-shell.dark .store-filter-menu .orders-filter-option.selected:focus-visible {
+  background: rgba(20, 184, 166, 0.22);
+  color: #e5e7eb;
 }
 
 .admin-shell.dark .period-button {
@@ -2574,6 +2617,287 @@ html.lang-ar body {
   gap: 16px;
 }
 
+.accounting-board {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.accounting-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 8px 16px 20px;
+  border: 1px solid #e7edf3;
+  border-radius: 12px;
+  background: #f7f9fc;
+}
+
+.accounting-tabs {
+  display: flex;
+  border-bottom: 1px solid #e6edf4;
+}
+
+.accounting-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 4px;
+  color: #64748b;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.accounting-tab svg {
+  width: 18px;
+  height: 18px;
+}
+
+.accounting-tab.selected {
+  color: #12b5a6;
+  box-shadow: inset 0 -2px 0 #12b5a6;
+}
+
+.accounting-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+}
+
+.accounting-store {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+.accounting-store select,
+.accounting-range-button {
+  height: 40px;
+  min-width: 148px;
+  padding: 0 12px;
+  border: 1px solid #e3ebf2;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #334155;
+  font-size: 14px;
+}
+
+.accounting-store select {
+  padding-right: 28px;
+}
+
+.accounting-range {
+  position: relative;
+}
+
+.accounting-range-button {
+  min-width: 220px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.accounting-range-menu,
+.accounting-download-menu {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 6px);
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 100%;
+  padding: 12px;
+  border: 1px solid #e7edf3;
+  border-radius: 10px;
+  background: #ffffff;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+}
+
+.accounting-range-menu label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.accounting-range-menu input {
+  height: 36px;
+  border: 1px solid #e3ebf2;
+  border-radius: 8px;
+  padding: 0 8px;
+  color: #334155;
+  font: inherit;
+}
+
+.accounting-download {
+  position: relative;
+  margin-left: auto;
+}
+
+.accounting-download-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid #8ee0d6;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #12b5a6;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.accounting-download-button svg {
+  width: 12px;
+  height: 12px;
+}
+
+.accounting-download-menu {
+  right: 0;
+  left: auto;
+  min-width: 160px;
+}
+
+.accounting-download-menu button {
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #334155;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.accounting-download-menu button:hover {
+  background: rgba(20, 184, 166, 0.12);
+}
+
+.accounting-cards {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.accounting-cards article {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 18px 8px 16px;
+  border-radius: 16px;
+  background: #dff8f4;
+}
+
+.accounting-cards p {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.accounting-cards strong {
+  color: #22324a;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.accounting-table-wrap {
+  position: relative;
+  min-height: 280px;
+  overflow-x: auto;
+}
+
+.accounting-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.accounting-table th {
+  padding: 12px 8px;
+  color: #94a3b8;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.accounting-table td {
+  padding: 12px 8px;
+  border-top: 1px solid #eef2f6;
+  color: #334155;
+  font-size: 14px;
+}
+
+.accounting-table td.paid {
+  color: #0f766e;
+  font-weight: 700;
+}
+
+.accounting-table td.unpaid {
+  color: #b45309;
+  font-weight: 700;
+}
+
+.accounting-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 220px;
+  color: #cbd5e1;
+}
+
+.accounting-empty p {
+  margin: 0;
+  color: #94a3b8;
+  font-size: 14px;
+}
+
+.admin-shell.dark .accounting-panel,
+.admin-shell.dark .accounting-store select,
+.admin-shell.dark .accounting-range-button,
+.admin-shell.dark .accounting-range-menu,
+.admin-shell.dark .accounting-download-menu,
+.admin-shell.dark .accounting-download-button {
+  background: #17212b;
+  border-color: #243140;
+  color: #e5e7eb;
+}
+
+.admin-shell.dark .accounting-cards article {
+  background: #134e4a;
+}
+
+.admin-shell.dark .accounting-cards strong,
+.admin-shell.dark .accounting-table td,
+.admin-shell.dark .accounting-download-menu button {
+  color: #e5e7eb;
+}
+
+.admin-shell.dark .accounting-table th,
+.admin-shell.dark .accounting-cards p,
+.admin-shell.dark .accounting-store {
+  color: #94a3b8;
+}
+
+@media (max-width: 1100px) {
+  .accounting-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .accounting-download {
+    margin-left: 0;
+  }
+}
+
 .food-orders-panel {
   display: flex;
   flex-direction: column;
@@ -2688,6 +3012,11 @@ html.lang-ar body {
   height: 12px;
   margin-left: auto;
   color: #94a3b8;
+  transition: transform 0.15s ease;
+}
+
+.order-filter-button[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
 }
 
 .order-filter-menu {

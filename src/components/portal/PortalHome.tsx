@@ -7,13 +7,16 @@ import { IntroActions } from "@/components/portal/IntroActions";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { readLodgeSession } from "@/lib/lodgeSession";
 import {
+  belongsToSelectedStore,
   chartTableByDate,
   chartValuesByDate,
   formatOrderTotal,
+  listLodgeStores,
   ordersForPeriod,
   summarizeOrders,
   type ChartTableRow,
   type DashboardChartMetric,
+  type LodgeStore,
   type ServicePeriod,
 } from "@/lib/lodgeService";
 
@@ -32,12 +35,20 @@ const reportPeriods: { id: ServicePeriod; labelKey: "today" | "week" | "month" |
  */
 export function PortalHome() {
   const [reportPeriod, setReportPeriod] = useState<ServicePeriod>("all");
+  const [selectedStoreId, setSelectedStoreId] = useState("all");
   const [chartMetric, setChartMetric] = useState<DashboardChartMetric>("orders");
   const [dateRangeLabel, setDateRangeLabel] = useState("");
   const { t } = useLanguage();
   const { lodgeService } = useLodgeService();
   const [greetingName, setGreetingName] = useState("");
-  const periodOrders = lodgeService ? ordersForPeriod(lodgeService.orders, reportPeriod, new Date()) : [];
+  const stores = lodgeService ? listLodgeStores(lodgeService) : [];
+  const scopedOrders = lodgeService
+    ? lodgeService.orders.filter((foodOrder) => belongsToSelectedStore(foodOrder.storeId, selectedStoreId, stores))
+    : [];
+  const periodOrders = ordersForPeriod(scopedOrders, reportPeriod, new Date());
+  const feedbackCount = (lodgeService?.feedbackNotes ?? []).filter((guestFeedback) =>
+    belongsToSelectedStore(guestFeedback.storeId, selectedStoreId, stores),
+  ).length;
   const orderSummary = summarizeOrders(periodOrders);
   const chartPoints = chartValuesByDate(periodOrders, chartMetric);
   const chartRows = chartTableByDate(periodOrders);
@@ -88,7 +99,7 @@ export function PortalHome() {
           })}
         </div>
         <p className="dashboard-range">{reportPeriod === "all" ? t("all") : dateRangeLabel}</p>
-        <StoreFilter lodgeName={lodgeService?.lodgeName ?? t("galaxyLodge")} />
+        <StoreFilter stores={stores} selectedStoreId={selectedStoreId} onSelectStore={setSelectedStoreId} />
       </div>
 
       <section className="summary-grid" aria-label={t("summary")}>
@@ -135,7 +146,7 @@ export function PortalHome() {
               <ThumbIcon />
             </span>
             <div>
-              <p className="summary-value">{lodgeService?.feedbackNotes.length ?? 0}</p>
+              <p className="summary-value">{feedbackCount}</p>
               <p className="summary-label">{t("feedback")}</p>
             </div>
           </article>
@@ -405,32 +416,69 @@ function OrdersFilter({
 
 /**
  * Control in src/components/portal/PortalHome.tsx.
- * The store menu on the filter row. The name is the lodge saved in settings.
+ * The store menu on the filter row. All is the whole book. Each other row is one store from the lodge record.
  */
-function StoreFilter({ lodgeName }: { lodgeName: string }) {
+function StoreFilter({
+  stores,
+  selectedStoreId,
+  onSelectStore,
+}: {
+  stores: LodgeStore[];
+  selectedStoreId: string;
+  onSelectStore: (storeId: string) => void;
+}) {
   const { t } = useLanguage();
   const { menuOpen, setMenuOpen, menuRef, menuId } = useDismissableMenu();
+  const selectedStore = stores.find((store) => store.id === selectedStoreId);
+  const buttonLabel = selectedStore?.name ?? t("all");
+
+  /** Event handler. Keeps the chosen store and closes the menu. */
+  function chooseStore(storeId: string) {
+    onSelectStore(storeId);
+    setMenuOpen(false);
+  }
 
   return (
     <div className="store-filter" ref={menuRef}>
       <button
         type="button"
-        className="store-filter-button"
+        className={menuOpen ? "store-filter-button open" : "store-filter-button"}
         aria-label={t("storeFilter")}
         aria-expanded={menuOpen}
-        aria-haspopup="menu"
+        aria-haspopup="listbox"
         aria-controls={menuId}
         onClick={() => setMenuOpen((currentlyOpen) => !currentlyOpen)}
       >
         <StoreIcon />
-        {lodgeName}
+        {buttonLabel}
         <ChevronIcon />
       </button>
       {menuOpen ? (
-        <div className="orders-filter-menu" id={menuId} role="menu">
-          <button type="button" role="menuitem" className="orders-filter-option selected" onClick={() => setMenuOpen(false)}>
-            {lodgeName}
+        <div className="store-filter-menu" id={menuId} role="listbox" aria-label={t("storeFilter")}>
+          <button
+            type="button"
+            role="option"
+            aria-selected={selectedStoreId === "all"}
+            className={selectedStoreId === "all" ? "orders-filter-option selected" : "orders-filter-option"}
+            onClick={() => chooseStore("all")}
+          >
+            {t("all")}
           </button>
+          {stores.map((store) => {
+            const selected = store.id === selectedStoreId;
+            return (
+              <button
+                key={store.id}
+                type="button"
+                role="option"
+                aria-selected={selected}
+                className={selected ? "orders-filter-option selected" : "orders-filter-option"}
+                onClick={() => chooseStore(store.id)}
+              >
+                {store.name}
+              </button>
+            );
+          })}
         </div>
       ) : null}
     </div>

@@ -7,25 +7,27 @@ import { useLodgeService } from "@/components/floor/useLodgeService";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import type { MessageKey } from "@/lib/i18n/englishMessages";
 import {
+  belongsToSelectedStore,
   deleteFoodOrder,
   formatOrderTotal,
+  listLodgeStores,
   moveFoodOrderToTable,
   patchFoodOrder,
   restoreFoodOrder,
   type DeliveryKind,
   type DiningKind,
   type FoodOrder,
+  type LodgeStore,
   type OrderProgress,
   type PaidStatus,
   type PaymentMethod,
 } from "@/lib/lodgeService";
 
 type OrderListTab = "open" | "deleted";
-type StoreChoice = "all" | "galaxy";
 
 type OrderFilters = {
   invoiceQuery: string;
-  storeName: StoreChoice;
+  storeName: string;
   paymentMethod: "all" | PaymentMethod;
   deliveryKind: "all" | DeliveryKind;
   diningKind: "all" | DiningKind;
@@ -132,12 +134,13 @@ export function FoodOrdersBoard() {
     };
   }, [openMenuId]);
 
+  const stores = lodgeService ? listLodgeStores(lodgeService) : [];
   const showingDeleted = activeTab === "deleted";
   const matchingOrders = foodOrders.filter((foodOrder) => {
     if (foodOrder.deleted !== showingDeleted) {
       return false;
     }
-    return orderMatchesFilters(foodOrder, appliedFilters);
+    return orderMatchesFilters(foodOrder, appliedFilters, stores);
   });
   const pageCount = Math.max(1, Math.ceil(matchingOrders.length / rowsPerPage));
   const safePageIndex = Math.min(pageIndex, pageCount - 1);
@@ -286,11 +289,11 @@ export function FoodOrdersBoard() {
             value={draftFilters.storeName}
             options={[
               { value: "all", labelKey: "all" },
-              {
-                value: "galaxy",
-                labelKey: "galaxyLodge",
-                labelText: lodgeService?.lodgeName,
-              },
+              ...stores.map((store) => ({
+                value: store.id,
+                labelKey: "galaxyLodge" as const,
+                labelText: store.name,
+              })),
             ]}
             openMenuId={openMenuId}
             onOpen={setOpenMenuId}
@@ -624,15 +627,18 @@ export function FoodOrdersBoard() {
 
 /**
  * Helper. True when an order matches the filters that were applied, not the ones still being typed.
- * The store choice is Galaxy Lodge for every sample row, so All and Galaxy Lodge both keep them.
+ * All keeps every store. A store row keeps invoices that belong to that store.
  */
-function orderMatchesFilters(foodOrder: FoodOrder, filters: OrderFilters): boolean {
+function orderMatchesFilters(foodOrder: FoodOrder, filters: OrderFilters, stores: LodgeStore[]): boolean {
   const invoiceQuery = filters.invoiceQuery.trim().toLowerCase();
   if (invoiceQuery) {
     const invoiceText = `${foodOrder.invoiceId} ${foodOrder.guestEmail} ${foodOrder.deliveryLabel}`.toLowerCase();
     if (!invoiceText.includes(invoiceQuery)) {
       return false;
     }
+  }
+  if (!belongsToSelectedStore(foodOrder.storeId, filters.storeName, stores)) {
+    return false;
   }
   if (filters.paymentMethod !== "all" && foodOrder.paymentMethod !== filters.paymentMethod) {
     return false;

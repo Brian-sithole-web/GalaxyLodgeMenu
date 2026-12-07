@@ -33,6 +33,10 @@ export type FoodOrder = {
   paidStatus: PaidStatus;
   orderProgress: OrderProgress;
   deleted: boolean;
+  storeId?: string;
+  discountAmount?: number;
+  taxAmount?: number;
+  tipAmount?: number;
 };
 
 export type DiningTable = {
@@ -52,10 +56,18 @@ export type GuestFeedback = {
   message: string;
   sentOn: string;
   sentAt: string;
+  storeId?: string;
+};
+
+/** A branch the lodge runs. The store menus on the dashboard and Food orders list every one of these. */
+export type LodgeStore = {
+  id: string;
+  name: string;
 };
 
 export type LodgeService = {
   lodgeName: string;
+  stores: LodgeStore[];
   tables: DiningTable[];
   orders: FoodOrder[];
   feedbackNotes: GuestFeedback[];
@@ -92,6 +104,7 @@ export function readLodgeService(): LodgeService {
     if (!parsedService.lodgeName || !parsedService.lodgeName.trim()) {
       parsedService.lodgeName = "Galaxy Lodge";
     }
+    parsedService.stores = normalizeStores(parsedService);
     parsedService.feedbackNotes = normalizeFeedbackNotes(parsedService.feedbackNotes);
     parsedService.orders = parsedService.orders.map((foodOrder) => ({
       ...foodOrder,
@@ -149,6 +162,74 @@ export type OrderSummary = {
   cashCount: number;
   cardCount: number;
 };
+
+export type InvoiceFinance = {
+  subtotal: number;
+  discountAmount: number;
+  taxAmount: number;
+  tipAmount: number;
+  totalAmount: number;
+};
+
+export type AccountingBook = {
+  sales: number;
+  discounts: number;
+  orderCount: number;
+  tax: number;
+  tip: number;
+  paidTotal: number;
+  unpaidTotal: number;
+};
+
+/**
+ * Query. The money parts of one invoice.
+ * The charged total stays the invoice total. Discount, tax, and tip are the amounts saved on that invoice.
+ * When the invoice has no dish lines, the subtotal is the total with those amounts put back.
+ */
+export function readInvoiceFinance(foodOrder: FoodOrder): InvoiceFinance {
+  const discountAmount = savedAmount(foodOrder.discountAmount);
+  const taxAmount = savedAmount(foodOrder.taxAmount);
+  const tipAmount = savedAmount(foodOrder.tipAmount);
+  const lineSubtotal = foodOrder.lines.reduce(
+    (total, line) => total + savedAmount(line.quantity) * savedAmount(line.unitAmount),
+    0,
+  );
+  const subtotal =
+    lineSubtotal > 0
+      ? roundMoney(lineSubtotal)
+      : roundMoney(foodOrder.totalAmount - taxAmount - tipAmount + discountAmount);
+
+  return {
+    subtotal,
+    discountAmount: roundMoney(discountAmount),
+    taxAmount: roundMoney(taxAmount),
+    tipAmount: roundMoney(tipAmount),
+    totalAmount: roundMoney(foodOrder.totalAmount),
+  };
+}
+
+/**
+ * Query. Sales, discounts, tax, tip, and how much of the book is paid.
+ * Accounting uses this for the cards. Paid and unpaid stay split so a sale is not treated as cash in hand.
+ */
+export function summarizeAccounting(orders: FoodOrder[]): AccountingBook {
+  return orders.reduce<AccountingBook>(
+    (book, foodOrder) => {
+      const finance = readInvoiceFinance(foodOrder);
+      const paid = foodOrder.paidStatus === "paid";
+      return {
+        sales: roundMoney(book.sales + finance.totalAmount),
+        discounts: roundMoney(book.discounts + finance.discountAmount),
+        orderCount: book.orderCount + 1,
+        tax: roundMoney(book.tax + finance.taxAmount),
+        tip: roundMoney(book.tip + finance.tipAmount),
+        paidTotal: roundMoney(book.paidTotal + (paid ? finance.totalAmount : 0)),
+        unpaidTotal: roundMoney(book.unpaidTotal + (paid ? 0 : finance.totalAmount)),
+      };
+    },
+    { sales: 0, discounts: 0, orderCount: 0, tax: 0, tip: 0, paidTotal: 0, unpaidTotal: 0 },
+  );
+}
 
 /** Query. The totals Dashboard, Reports, and Integrations show for one set of invoices. */
 export function summarizeOrders(orders: FoodOrder[]): OrderSummary {
@@ -244,13 +325,46 @@ export function chartTableByDate(orders: FoodOrder[]): ChartTableRow[] {
   }));
 }
 
-/** Command. Renames the lodge. Stores, the dashboard, and settings read this name. */
+/**
+ * Query. Every store on this lodge.
+ * Older records only saved a lodge name, so that name becomes the first store.
+ */
+export function listLodgeStores(lodgeService: LodgeService): LodgeStore[] {
+  return normalizeStores(lodgeService);
+}
+
+/**
+ * Query. Whether a row stays visible for the store menu.
+ * All keeps every row. A chosen store keeps rows saved on that store.
+ * Rows saved before stores existed have no store id, so they stay with the first store.
+ */
+export function belongsToSelectedStore(
+  recordStoreId: string | undefined,
+  selectedStoreId: string,
+  stores: LodgeStore[],
+): boolean {
+  if (selectedStoreId === "all") {
+    return true;
+  }
+  const ownerStoreId = recordStoreId?.trim() || stores[0]?.id || "";
+  return ownerStoreId === selectedStoreId;
+}
+
+/** Command. Renames the lodge and the store that still uses the previous name. */
 export function renameLodge(lodgeService: LodgeService, lodgeName: string): LodgeService {
   const trimmedName = lodgeName.trim();
   if (!trimmedName || trimmedName.length > 40) {
     return lodgeService;
   }
-  return { ...lodgeService, lodgeName: trimmedName };
+  const previousName = lodgeService.lodgeName.trim();
+  const currentStores = normalizeStores(lodgeService);
+  const stores = currentStores.map((store, index) => {
+    if (store.name === previousName || (index === 0 && currentStores.length === 1)) {
+      return { ...store, name: trimmedName };
+    }
+    return store;
+  });
+  return { ...lodgeService, lodgeName: trimmedName, stores };
 }
 
 /** Helper. The portal path encoded in a table's QR code. Opening it lists every invoice for that table. */
@@ -509,9 +623,9 @@ export type GuestOrderRequest = {
 };
 
 /**
- * Command. Turns the guest cart into an invoice.
- * A free table becomes occupied. A table that already has a party gets these dishes added,
- * and that party's status returns to Received so the floor shows the new food.
+ * Command. Turns one scan's cart into its own invoice.
+ * The customer supplies the email on that scan. A later scan places another invoice
+ * and does not add dishes onto someone else's order. A free table is seated for this invoice.
  */
 export function placeGuestOrder(lodgeService: LodgeService, request: GuestOrderRequest): LodgeService {
   const lines = usableOrderLines(request.lines);
@@ -520,7 +634,7 @@ export function placeGuestOrder(lodgeService: LodgeService, request: GuestOrderR
   }
 
   const trimmedEmail = request.guestEmail.trim();
-  if (trimmedEmail && !isValidEmailAddress(trimmedEmail)) {
+  if (!isValidEmailAddress(trimmedEmail)) {
     return lodgeService;
   }
   if (request.paymentMethod !== "cash" && request.paymentMethod !== "card") {
@@ -531,28 +645,7 @@ export function placeGuestOrder(lodgeService: LodgeService, request: GuestOrderR
   const diningTable = request.tableId
     ? lodgeService.tables.find((table) => table.id === request.tableId)
     : undefined;
-  const liveOrder = diningTable?.orderId
-    ? lodgeService.orders.find((foodOrder) => foodOrder.id === diningTable.orderId && !foodOrder.deleted)
-    : undefined;
-
-  if (diningTable && liveOrder) {
-    return {
-      ...lodgeService,
-      orders: lodgeService.orders.map((foodOrder) =>
-        foodOrder.id === liveOrder.id
-          ? {
-              ...foodOrder,
-              lines: [...foodOrder.lines, ...lines],
-              totalAmount: roundMoney(foodOrder.totalAmount + addedTotal),
-              orderProgress: "received",
-              paymentMethod: request.paymentMethod,
-              guestEmail: trimmedEmail || foodOrder.guestEmail,
-            }
-          : foodOrder,
-      ),
-    };
-  }
-
+  const tableIsFree = Boolean(diningTable && !diningTable.orderId && diningTable.status !== "occupied");
   const now = new Date();
   const orderId = createMenuRecordId();
   const foodOrder: FoodOrder = {
@@ -576,11 +669,12 @@ export function placeGuestOrder(lodgeService: LodgeService, request: GuestOrderR
   return {
     ...lodgeService,
     orders: [foodOrder, ...lodgeService.orders],
-    tables: diningTable
-      ? lodgeService.tables.map((table) =>
-          table.id === diningTable.id ? { ...table, status: "occupied", orderId } : table,
-        )
-      : lodgeService.tables,
+    tables:
+      tableIsFree && diningTable
+        ? lodgeService.tables.map((table) =>
+            table.id === diningTable.id ? { ...table, status: "occupied", orderId } : table,
+          )
+        : lodgeService.tables,
   };
 }
 
@@ -752,7 +846,36 @@ function createSeedService(): LodgeService {
     },
   ];
 
-  return { lodgeName: "Galaxy Lodge", tables, orders, feedbackNotes: [] };
+  return {
+    lodgeName: "Galaxy Lodge",
+    stores: [{ id: "store-lodge", name: "Galaxy Lodge" }],
+    tables,
+    orders,
+    feedbackNotes: [],
+  };
+}
+
+/**
+ * Helper. The store list the menus read.
+ * A saved list is kept. A record that only has a lodge name gets one store from that name.
+ */
+function normalizeStores(lodgeService: LodgeService): LodgeStore[] {
+  const lodgeName = lodgeService.lodgeName?.trim() || "Galaxy Lodge";
+  const savedStores = Array.isArray(lodgeService.stores) ? lodgeService.stores : [];
+  const stores = savedStores
+    .filter((store) => store && typeof store.id === "string" && store.id.trim() && typeof store.name === "string")
+    .map((store) => ({ id: store.id.trim(), name: store.name.trim() }))
+    .filter((store) => store.name.length > 0);
+
+  if (stores.length === 0) {
+    return [{ id: "store-lodge", name: lodgeName }];
+  }
+
+  if (stores.length === 1) {
+    return [{ ...stores[0], name: lodgeName }];
+  }
+
+  return stores;
 }
 
 function isUsableTableName(tableName: string, tables: DiningTable[]): boolean {
@@ -829,6 +952,13 @@ function usableOrderLines(lines: OrderLine[]): OrderLine[] {
       quantity: line.quantity,
       unitAmount: roundMoney(line.unitAmount),
     }));
+}
+
+function savedAmount(amount: number | undefined): number {
+  if (typeof amount !== "number" || !Number.isFinite(amount) || amount < 0) {
+    return 0;
+  }
+  return amount;
 }
 
 function roundMoney(amount: number): number {

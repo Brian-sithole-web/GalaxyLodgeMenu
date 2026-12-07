@@ -21,6 +21,7 @@ const navigationItems = [
   { href: "/portal/menus", labelKey: "navMenus", icon: "menu" },
   { href: "/portal/stores", labelKey: "navStores", icon: "store" },
   { href: "/portal/orders", labelKey: "navOrders", icon: "orders" },
+  { href: "/portal/accounting", labelKey: "navAccounting", icon: "accounting" },
   { href: "/portal/tables", labelKey: "navTables", icon: "tables" },
   { href: "/portal/marketing", labelKey: "navMarketing", icon: "marketing" },
   { href: "/portal/reports", labelKey: "navReports", icon: "reports" },
@@ -363,6 +364,13 @@ function NavIcon({ name }: { name: string }) {
     return (
       <svg {...common}>
         <path fill="currentColor" d="M7 3h10l1 4H6zm-1 6h12l-1 11H7z" />
+      </svg>
+    );
+  }
+  if (name === "accounting") {
+    return (
+      <svg {...common}>
+        <path fill="currentColor" d="M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm1 4h10v2H7zm0 4h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2zM7 15h2v2H7zm4 0h2v2h-2zm4 0h2v2h-2z" />
       </svg>
     );
   }

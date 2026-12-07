@@ -1,16 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { GalaxyLogo } from "@/components/brand/GalaxyLogo";
 import { LodgeHome } from "@/components/guest/LodgeHome";
 import { useLodgeService } from "@/components/floor/useLodgeService";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { isValidEmailAddress } from "@/lib/emailAddress";
-import { readGuestUpdateEmail, readLodgeSession, saveGuestUpdateEmail } from "@/lib/lodgeSession";
+import { readGuestUpdateEmail, saveGuestUpdateEmail } from "@/lib/lodgeSession";
 import {
   addGuestFeedback,
   formatOrderTotal,
-  liveOrderForTable,
   ordersForGuestEmail,
   placeGuestOrder,
   type OrderLine,
@@ -45,7 +44,7 @@ type GuestDish = {
 type CartLine = OrderLine;
 
 type GuestMenuProps = {
-  /** The updates page opens straight on the lodge messages. The menu itself starts at home. */
+  /** The updates page opens on lodge messages. A scan of the menu opens the food list. */
   initialScreen?: "home" | "menu" | "updates";
 };
 
@@ -53,7 +52,7 @@ type GuestMenuProps = {
  * Client screen in src/components/guest.
  * The customer menu. Adding a dish updates the cart badge and the cart totals.
  * Placing the order writes the same invoice the floor, Food orders, and the dashboard read.
- * Login asks for the order email. Messages start only after the guest presses Yes.
+ * A scan opens the menu with no email on file. The customer types their own email and places that scan's order.
  */
 export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
   const { t } = useLanguage();
@@ -86,10 +85,10 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
   const dishes = useMemo(() => (menuCatalog ? dishesFromCatalog(menuCatalog) : []), [menuCatalog]);
 
   useEffect(() => {
-    const session = readLodgeSession();
     setConfirmedUpdateEmail(readGuestUpdateEmail());
-    if (session?.emailAddress) {
-      setGuestEmail((currentEmail) => currentEmail || session.emailAddress);
+    const tableFromScan = new URLSearchParams(window.location.search).get("table") ?? "";
+    if (tableFromScan) {
+      setTableId(tableFromScan);
     }
     const storedCart = window.localStorage.getItem(cartStorageKey);
     if (storedCart) {
@@ -135,8 +134,6 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
 
   const cartCount = cartLines.reduce((total, line) => total + line.quantity, 0);
   const cartTotal = cartLines.reduce((total, line) => total + line.quantity * line.unitAmount, 0);
-  const selectedTable = lodgeService?.tables.find((diningTable) => diningTable.id === tableId) ?? null;
-  const liveOrder = lodgeService && selectedTable ? liveOrderForTable(lodgeService, selectedTable) : null;
 
   const guestOrders =
     lodgeService && confirmedUpdateEmail ? ordersForGuestEmail(lodgeService, confirmedUpdateEmail) : [];
@@ -152,22 +149,29 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
   function handleContinueUpdateEmail() {
     const trimmedEmail = updateEmail.trim();
     if (!isValidEmailAddress(trimmedEmail)) {
-      setUpdateEmailError(t("enterValidEmail"));
+      setUpdateEmailError(t("enterWorkingEmail"));
       return;
     }
     setUpdateEmailError("");
     setEmailPendingConfirmation(trimmedEmail);
   }
 
-  /** Event handler. Saves the confirmed email and starts the lodge messages. */
+  /** Event handler. Yes keeps the email the customer just typed, for later order messages. */
   function confirmUpdateEmail() {
-    saveGuestUpdateEmail(emailPendingConfirmation);
-    setConfirmedUpdateEmail(emailPendingConfirmation);
+    if (!isValidEmailAddress(emailPendingConfirmation)) {
+      setUpdateEmailError(t("enterWorkingEmail"));
+      return;
+    }
+    const verifiedEmail = emailPendingConfirmation.trim();
+    setUpdateEmailError("");
+    saveGuestUpdateEmail(verifiedEmail);
+    setConfirmedUpdateEmail(verifiedEmail);
     setEmailPendingConfirmation("");
   }
 
   /** Event handler. Returns to the email field so the guest can change it. */
   function declineUpdateEmail() {
+    setUpdateEmailError("");
     setEmailPendingConfirmation("");
   }
 
@@ -191,14 +195,14 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
     });
   }
 
-  /** Event handler. Writes the cart onto the shared lodge record and clears the cart. */
+  /** Event handler. Places this scan's order with the email the customer typed, then asks them to press Yes. */
   function handlePlaceOrder() {
     if (!lodgeService || cartLines.length === 0) {
       return;
     }
     const trimmedEmail = guestEmail.trim();
-    if (trimmedEmail && !isValidEmailAddress(trimmedEmail)) {
-      setFormError(t("enterValidEmail"));
+    if (!isValidEmailAddress(trimmedEmail)) {
+      setFormError(t("enterWorkingEmail"));
       return;
     }
     const nextService = placeGuestOrder(lodgeService, {
@@ -211,14 +215,17 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
       setFormError(t("cartEmpty"));
       return;
     }
-    const placedOrder = tableId
-      ? nextService.orders.find((foodOrder) => foodOrder.tableId === tableId && !foodOrder.deleted)
-      : nextService.orders[0];
+    const placedOrder = nextService.orders[0];
     saveLodgeService(nextService);
     setCartLines([]);
     setFormError("");
-    setPlacedInvoiceId(placedOrder?.invoiceId ?? nextService.orders[0]?.invoiceId ?? "");
+    setGuestEmail("");
+    setPlacedInvoiceId(placedOrder?.invoiceId ?? "");
+    setUpdateEmail(trimmedEmail);
+    setEmailPendingConfirmation(trimmedEmail);
     setCartOpen(false);
+    setGuestScreen("updates");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   /** Event handler. Saves the feedback form onto the shared lodge record. */
@@ -328,10 +335,12 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
             <h2>{t("orderUpdatesTitle")}</h2>
             <p>{t("orderUpdatesLead")}</p>
           </header>
-          {confirmedUpdateEmail ? null : emailPendingConfirmation ? (
+          {emailPendingConfirmation ? (
             <section className="order-update-card">
-              <p>{t("orderUpdatesConfirmPrompt")}</p>
+              <p className="order-update-kicker">{t("orderUpdatesSignOff")}</p>
+              <h3>{t("orderUpdatesVerifySubject")}</h3>
               <p className="order-update-email">{emailPendingConfirmation}</p>
+              <p>{t("orderUpdatesVerifyBody", { email: emailPendingConfirmation })}</p>
               <div className="order-update-choices">
                 <button type="button" className="guest-place" onClick={confirmUpdateEmail}>
                   {t("orderUpdatesYes")}
@@ -340,8 +349,9 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
                   {t("orderUpdatesNo")}
                 </button>
               </div>
+              {updateEmailError ? <p className="guest-error">{updateEmailError}</p> : null}
             </section>
-          ) : (
+          ) : confirmedUpdateEmail ? null : (
             <form
               className="order-update-card"
               onSubmit={(submitEvent) => {
@@ -364,21 +374,33 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
               </button>
             </form>
           )}
-          {confirmedUpdateEmail && guestOrders.length === 0 ? (
+          {!emailPendingConfirmation && confirmedUpdateEmail && guestOrders.length === 0 ? (
             <p className="order-update-empty">{t("orderUpdatesEmpty")}</p>
           ) : null}
-          {confirmedUpdateEmail ? (
+          {!emailPendingConfirmation && confirmedUpdateEmail ? (
             <ul className="order-update-list">
               {guestOrders.map((foodOrder) => {
                 const template = orderUpdateTemplate(foodOrder.orderProgress);
                 const collectionPlace = foodOrder.deliveryLabel || t("noTableChoice");
+                const lodgeName = lodgeService?.lodgeName || t("orderUpdatesSignOff");
                 return (
-                  <li key={foodOrder.id} className="order-update-card">
+                  <Fragment key={foodOrder.id}>
+                  <li className="order-update-card">
+                    <p className="order-update-kicker">{t("orderUpdatesSignOff")}</p>
+                    <h3>{t("orderUpdatesThanksSubject")}</h3>
+                    <p>
+                      {t("orderUpdatesThanksBody", {
+                        lodge: lodgeName,
+                        invoice: foodOrder.invoiceId,
+                      })}
+                    </p>
+                  </li>
+                  <li className="order-update-card">
                     <p className="order-update-kicker">{t("orderUpdatesSignOff")}</p>
                     <h3>{t(template.subjectKey)}</h3>
                     <p>
                       {t(template.bodyKey, {
-                        lodge: lodgeService?.lodgeName || t("orderUpdatesSignOff"),
+                        lodge: lodgeName,
                         invoice: foodOrder.invoiceId,
                         place: collectionPlace,
                       })}
@@ -396,6 +418,7 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
                       {t(foodOrder.orderProgress)} · {formatOrderTotal(foodOrder.totalAmount)}
                     </p>
                   </li>
+                  </Fragment>
                 );
               })}
             </ul>
@@ -420,7 +443,6 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
         {placedInvoiceId ? (
           <p className="guest-placed">
             {t("orderPlaced")} · {placedInvoiceId}
-            {liveOrder ? ` · ${t(liveOrder.orderProgress)}` : ""}
           </p>
         ) : null}
 
@@ -557,8 +579,10 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
             <label>
               {t("email")}
               <input
+                type="email"
                 value={guestEmail}
-                placeholder="guest@example.com"
+                placeholder="name@example.com"
+                autoComplete="email"
                 onChange={(changeEvent) => setGuestEmail(changeEvent.target.value)}
               />
             </label>
