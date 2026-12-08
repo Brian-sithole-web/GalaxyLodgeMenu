@@ -6,12 +6,15 @@ import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { ModifierEditor } from "@/components/menus/ModifierEditor";
 import {
   duplicateLodgeMenu,
+  menuCatalogChangedEvent,
   readMenuCatalog,
   writeMenuCatalog,
   createMenuRecordId,
+  importDishesFromCsv,
   type LodgeMenu,
   type MenuCatalog,
 } from "@/lib/menuCatalog";
+import { loadSharedCatalog } from "@/lib/lodgeSync";
 
 type MenuBoardTab = "menus" | "modifiers" | "archive";
 
@@ -38,11 +41,24 @@ export function MenuBoard() {
   const [menuDescription, setMenuDescription] = useState("");
   const [openActionMenuId, setOpenActionMenuId] = useState("");
   const [formError, setFormError] = useState("");
+  const [importMessage, setImportMessage] = useState("");
   const [rowsPerPage, setRowsPerPage] = useState(10);
   const [pageIndex, setPageIndex] = useState(0);
 
   useEffect(() => {
-    setCatalog(readMenuCatalog());
+    let cancelled = false;
+    async function loadCatalog() {
+      const sharedCatalog = await loadSharedCatalog();
+      if (!cancelled) {
+        setCatalog(sharedCatalog ?? readMenuCatalog());
+      }
+    }
+    void loadCatalog();
+    window.addEventListener(menuCatalogChangedEvent, loadCatalog);
+    return () => {
+      cancelled = true;
+      window.removeEventListener(menuCatalogChangedEvent, loadCatalog);
+    };
   }, []);
 
   function saveCatalog(nextCatalog: MenuCatalog) {
@@ -292,7 +308,38 @@ export function MenuBoard() {
             </header>
             <div className="dialog-body">
               {!editingMenu ? (
-                <p className="muted-label">{t("excelLater")}</p>
+                <label className="field-label">
+                  {t("importExcel")}
+                  <input
+                    className="field-input"
+                    type="file"
+                    accept=".csv,text/csv"
+                    onChange={(changeEvent) => {
+                      const file = changeEvent.target.files?.[0];
+                      if (!file || !catalog) {
+                        return;
+                      }
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        if (typeof reader.result !== "string") {
+                          setImportMessage(t("importFailed"));
+                          return;
+                        }
+                        const imported = importDishesFromCsv(catalog, reader.result);
+                        if ("error" in imported) {
+                          setImportMessage(t("importFailed"));
+                          return;
+                        }
+                        saveCatalog(imported.catalog);
+                        setImportMessage(t("importDone", { count: imported.count }));
+                        setCreatingMenu(false);
+                      };
+                      reader.readAsText(file);
+                    }}
+                  />
+                  <p className="muted-label">{t("importExcelHint")}</p>
+                  {importMessage ? <p className="status-message">{importMessage}</p> : null}
+                </label>
               ) : null}
               <label className="field-label" htmlFor="menu-name">
                 {t("menuName")} <span className="required-mark">*</span>

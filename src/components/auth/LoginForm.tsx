@@ -46,13 +46,13 @@ export function LoginForm() {
     setStatusMessage(t("googleSignInLater"));
   }
 
-  /** Event handler. Checks the fields, saves the email, then opens the portal or the table QR that asked for sign-in. */
-  function handleSubmit(submitEvent: FormEvent<HTMLFormElement>) {
+  /** Event handler. Checks the password on the server, then opens the portal. */
+  async function handleSubmit(submitEvent: FormEvent<HTMLFormElement>) {
     submitEvent.preventDefault();
     setStatusMessage("");
 
     const nextEmailError = isValidEmailAddress(emailAddress) ? "" : t("enterValidEmail");
-    const nextPasswordError = passwordValue.trim() ? "" : t("enterPassword");
+    const nextPasswordError = passwordValue.trim().length >= 8 ? "" : t("passwordTooShort");
     const nextRobotError = robotConfirmed ? "" : t("confirmRobot");
 
     setEmailError(nextEmailError);
@@ -64,6 +64,16 @@ export function LoginForm() {
     }
 
     const trimmedEmailAddress = emailAddress.trim();
+    const response = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ emailAddress: trimmedEmailAddress, password: passwordValue }),
+    });
+    if (!response.ok) {
+      setStatusMessage(t("wrongPassword"));
+      return;
+    }
+
     if (rememberMe) {
       rememberEmailAddress(trimmedEmailAddress);
     } else {

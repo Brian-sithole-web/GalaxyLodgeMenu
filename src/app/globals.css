@@ -4229,6 +4229,12 @@ html.lang-ar body {
   margin-top: 16px;
 }
 
+.order-mail-notice {
+  margin: 12px 0 0;
+  color: #0f766e;
+  font-weight: 700;
+}
+
 .guest-menu a.order-update-signin {
   display: inline-flex;
   align-items: center;

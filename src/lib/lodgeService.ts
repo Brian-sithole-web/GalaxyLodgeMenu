@@ -1,4 +1,6 @@
 import { isValidEmailAddress } from "@/lib/emailAddress";
+import { publishSharedLodge, stampLodgeChanges } from "@/lib/lodgeSync";
+import { isLanguageCode, type LanguageCode } from "@/lib/i18n/languages";
 import { createMenuRecordId } from "@/lib/menuCatalog";
 
 export const lodgeServiceStorageKey = "galaxylodge-service";
@@ -32,7 +34,11 @@ export type FoodOrder = {
   diningKind: DiningKind;
   paidStatus: PaidStatus;
   orderProgress: OrderProgress;
+  /** The language the guest was using when this invoice was opened. Later letters stay in that language. */
+  guestLanguage?: LanguageCode;
   deleted: boolean;
+  /** When this invoice last changed. The shared book keeps the newer copy. */
+  changedAt?: string;
   storeId?: string;
   discountAmount?: number;
   taxAmount?: number;
@@ -45,6 +51,8 @@ export type DiningTable = {
   seats: number;
   status: TableStatus;
   orderId: string | null;
+  /** When this table last changed. The shared book keeps the newer copy. */
+  changedAt?: string;
 };
 
 export type GuestFeedback = {
@@ -57,6 +65,26 @@ export type GuestFeedback = {
   sentOn: string;
   sentAt: string;
   storeId?: string;
+  changedAt?: string;
+};
+
+export type OpeningDay = {
+  day: string;
+  opens: string;
+  closes: string;
+};
+
+export type LodgePromotion = {
+  id: string;
+  title: string;
+  details: string;
+  active: boolean;
+};
+
+export type PaymentSetup = {
+  cashEnabled: boolean;
+  cardEnabled: boolean;
+  cardTerminalName: string;
 };
 
 /** A branch the lodge runs. The store menus on the dashboard and Food orders list every one of these. */
@@ -71,6 +99,12 @@ export type LodgeService = {
   tables: DiningTable[];
   orders: FoodOrder[];
   feedbackNotes: GuestFeedback[];
+  openingHours: OpeningDay[];
+  taxRatePercent: number;
+  promotions: LodgePromotion[];
+  paymentSetup: PaymentSetup;
+  qrScanCount: number;
+  profileChangedAt?: string;
 };
 
 export type ServicePeriod = "today" | "week" | "month" | "all";
@@ -109,16 +143,28 @@ export function readLodgeService(): LodgeService {
     parsedService.orders = parsedService.orders.map((foodOrder) => ({
       ...foodOrder,
       lines: Array.isArray(foodOrder.lines) ? foodOrder.lines : [],
+      guestLanguage: isLanguageCode(String(foodOrder.guestLanguage ?? "")) ? foodOrder.guestLanguage : undefined,
     }));
-    return parsedService;
+    return normalizeLodgeProfile(parsedService);
   } catch {
     return createSeedService();
   }
 }
 
-/** Helper. Saves the floor and the order book on this browser only. No server is called. */
+/** Helper. Saves the floor locally and sends it to the shared book when this browser is signed in as staff. */
 export function writeLodgeService(lodgeService: LodgeService): void {
-  window.localStorage.setItem(lodgeServiceStorageKey, JSON.stringify(lodgeService));
+  const previousRaw = window.localStorage.getItem(lodgeServiceStorageKey);
+  let previousLodge: LodgeService | null = null;
+  if (previousRaw) {
+    try {
+      previousLodge = JSON.parse(previousRaw) as LodgeService;
+    } catch {
+      previousLodge = null;
+    }
+  }
+  const stampedLodge = stampLodgeChanges(previousLodge, normalizeLodgeProfile(lodgeService));
+  window.localStorage.setItem(lodgeServiceStorageKey, JSON.stringify(stampedLodge));
+  void publishSharedLodge(stampedLodge);
 }
 
 /** Helper. Renders a rand amount the way both screens show it, currency after the number. */
@@ -229,6 +275,32 @@ export function summarizeAccounting(orders: FoodOrder[]): AccountingBook {
     },
     { sales: 0, discounts: 0, orderCount: 0, tax: 0, tip: 0, paidTotal: 0, unpaidTotal: 0 },
   );
+}
+
+export type SoldDish = {
+  itemName: string;
+  quantity: number;
+};
+
+/** Query. Dishes ordered most often, largest quantity first. Deleted invoices stay out. */
+export function mostSoldFoods(orders: FoodOrder[]): SoldDish[] {
+  const quantityByName = new Map<string, number>();
+  orders
+    .filter((foodOrder) => !foodOrder.deleted)
+    .forEach((foodOrder) => {
+      foodOrder.lines.forEach((line) => {
+        const itemName = line.itemName.trim();
+        if (!itemName) {
+          return;
+        }
+        quantityByName.set(itemName, (quantityByName.get(itemName) ?? 0) + line.quantity);
+      });
+    });
+
+  return [...quantityByName.entries()]
+    .map(([itemName, quantity]) => ({ itemName, quantity }))
+    .sort((leftDish, rightDish) => rightDish.quantity - leftDish.quantity || leftDish.itemName.localeCompare(rightDish.itemName))
+    .slice(0, 8);
 }
 
 /** Query. The totals Dashboard, Reports, and Integrations show for one set of invoices. */
@@ -494,6 +566,7 @@ export function seatDiningTable(
   tableId: string,
   guestEmail: string,
   totalAmount: number,
+  guestLanguage?: LanguageCode,
 ): LodgeService {
   const diningTable = lodgeService.tables.find((table) => table.id === tableId);
   const trimmedEmail = guestEmail.trim();
@@ -523,6 +596,7 @@ export function seatDiningTable(
     diningKind: "dineIn",
     paidStatus: "unpaid",
     orderProgress: "received",
+    guestLanguage: isLanguageCode(guestLanguage ?? "") ? guestLanguage : undefined,
     lines: [],
     deleted: false,
   };
@@ -620,6 +694,8 @@ export type GuestOrderRequest = {
   guestEmail: string;
   paymentMethod: PaymentMethod;
   lines: OrderLine[];
+  guestLanguage?: LanguageCode;
+  tipAmount?: number;
 };
 
 /**
@@ -640,8 +716,19 @@ export function placeGuestOrder(lodgeService: LodgeService, request: GuestOrderR
   if (request.paymentMethod !== "cash" && request.paymentMethod !== "card") {
     return lodgeService;
   }
+  const paymentSetup = normalizePaymentSetup(lodgeService.paymentSetup);
+  if (request.paymentMethod === "cash" && !paymentSetup.cashEnabled) {
+    return lodgeService;
+  }
+  if (request.paymentMethod === "card" && !paymentSetup.cardEnabled) {
+    return lodgeService;
+  }
 
-  const addedTotal = roundMoney(lines.reduce((total, line) => total + line.quantity * line.unitAmount, 0));
+  const subtotal = roundMoney(lines.reduce((total, line) => total + line.quantity * line.unitAmount, 0));
+  const taxAmount = roundMoney((subtotal * normalizeTaxRate(lodgeService.taxRatePercent)) / 100);
+  const tipAmount = roundMoney(Math.min(Math.max(savedAmount(request.tipAmount), 0), subtotal));
+  const addedTotal = roundMoney(subtotal + taxAmount + tipAmount);
+  const changedAt = new Date().toISOString();
   const diningTable = request.tableId
     ? lodgeService.tables.find((table) => table.id === request.tableId)
     : undefined;
@@ -663,7 +750,12 @@ export function placeGuestOrder(lodgeService: LodgeService, request: GuestOrderR
     diningKind: diningTable ? "dineIn" : "takeaway",
     paidStatus: "unpaid",
     orderProgress: "received",
+    guestLanguage: isLanguageCode(request.guestLanguage ?? "") ? request.guestLanguage : undefined,
+    discountAmount: 0,
+    taxAmount,
+    tipAmount,
     deleted: false,
+    changedAt,
   };
 
   return {
@@ -672,7 +764,7 @@ export function placeGuestOrder(lodgeService: LodgeService, request: GuestOrderR
     tables:
       tableIsFree && diningTable
         ? lodgeService.tables.map((table) =>
-            table.id === diningTable.id ? { ...table, status: "occupied", orderId } : table,
+            table.id === diningTable.id ? { ...table, status: "occupied", orderId, changedAt } : table,
           )
         : lodgeService.tables,
   };
@@ -714,6 +806,7 @@ export function addGuestFeedback(lodgeService: LodgeService, input: GuestFeedbac
     message,
     sentOn: formatServiceDate(now),
     sentAt: formatServiceTime(now),
+    changedAt: now.toISOString(),
   };
 
   return { ...lodgeService, feedbackNotes: [guestFeedback, ...lodgeService.feedbackNotes] };
@@ -765,7 +858,7 @@ export function restoreFoodOrder(lodgeService: LodgeService, orderId: string): L
 }
 
 /** Helper. The first floor a new lodge sees, including the invoices already on Food orders. */
-function createSeedService(): LodgeService {
+export function createSeedService(): LodgeService {
   const tables: DiningTable[] = [
     { id: "table-1", name: "Galaxy Table 1", seats: 2, status: "available", orderId: null },
     { id: "table-2", name: "Galaxy Table 2", seats: 4, status: "occupied", orderId: "order-250122-300" },
@@ -846,13 +939,18 @@ function createSeedService(): LodgeService {
     },
   ];
 
-  return {
+  return normalizeLodgeProfile({
     lodgeName: "Galaxy Lodge",
     stores: [{ id: "store-lodge", name: "Galaxy Lodge" }],
     tables,
     orders,
     feedbackNotes: [],
-  };
+    openingHours: defaultOpeningHours(),
+    taxRatePercent: 15,
+    promotions: [],
+    paymentSetup: { cashEnabled: true, cardEnabled: true, cardTerminalName: "" },
+    qrScanCount: 0,
+  });
 }
 
 /**
@@ -952,6 +1050,70 @@ function usableOrderLines(lines: OrderLine[]): OrderLine[] {
       quantity: line.quantity,
       unitAmount: roundMoney(line.unitAmount),
     }));
+}
+
+export function defaultOpeningHours(): OpeningDay[] {
+  return ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((day) => ({
+    day,
+    opens: "00:00",
+    closes: "23:59",
+  }));
+}
+
+/** Helper. Fills profile fields on a book saved before hours, tax, and promotions existed. */
+export function normalizeLodgeProfile(lodgeService: LodgeService): LodgeService {
+  return {
+    ...lodgeService,
+    openingHours: normalizeOpeningHours(lodgeService.openingHours),
+    taxRatePercent: normalizeTaxRate(lodgeService.taxRatePercent),
+    promotions: normalizePromotions(lodgeService.promotions),
+    paymentSetup: normalizePaymentSetup(lodgeService.paymentSetup),
+    qrScanCount: Number.isInteger(lodgeService.qrScanCount) && lodgeService.qrScanCount > 0 ? lodgeService.qrScanCount : 0,
+  };
+}
+
+export function normalizeTaxRate(taxRatePercent: number | undefined): number {
+  if (!Number.isFinite(taxRatePercent) || taxRatePercent === undefined || taxRatePercent < 0 || taxRatePercent > 100) {
+    return 15;
+  }
+  return Math.round(taxRatePercent * 100) / 100;
+}
+
+export function normalizePaymentSetup(paymentSetup: PaymentSetup | undefined): PaymentSetup {
+  return {
+    cashEnabled: paymentSetup?.cashEnabled !== false,
+    cardEnabled: paymentSetup?.cardEnabled !== false,
+    cardTerminalName: (paymentSetup?.cardTerminalName ?? "").trim().slice(0, 80),
+  };
+}
+
+function normalizeOpeningHours(openingHours: OpeningDay[] | undefined): OpeningDay[] {
+  const defaults = defaultOpeningHours();
+  if (!Array.isArray(openingHours) || openingHours.length === 0) {
+    return defaults;
+  }
+  return defaults.map((defaultDay) => {
+    const savedDay = openingHours.find((openingDay) => openingDay?.day === defaultDay.day);
+    const opens = /^\d{2}:\d{2}$/.test(savedDay?.opens ?? "") ? savedDay!.opens : defaultDay.opens;
+    const closes = /^\d{2}:\d{2}$/.test(savedDay?.closes ?? "") ? savedDay!.closes : defaultDay.closes;
+    return { day: defaultDay.day, opens, closes };
+  });
+}
+
+function normalizePromotions(promotions: LodgePromotion[] | undefined): LodgePromotion[] {
+  if (!Array.isArray(promotions)) {
+    return [];
+  }
+  return promotions
+    .filter((promotion) => promotion && typeof promotion.id === "string" && typeof promotion.title === "string")
+    .map((promotion) => ({
+      id: promotion.id,
+      title: promotion.title.trim().slice(0, 80),
+      details: typeof promotion.details === "string" ? promotion.details.trim().slice(0, 280) : "",
+      active: promotion.active !== false,
+    }))
+    .filter((promotion) => promotion.title.length > 0)
+    .slice(0, 20);
 }
 
 function savedAmount(amount: number | undefined): number {

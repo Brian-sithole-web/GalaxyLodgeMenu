@@ -1,13 +1,3 @@
-const openingHours = [
-  ["Monday", "00:00 - 23:59"],
-  ["Tuesday", "00:00 - 23:59"],
-  ["Wednesday", "00:00 - 23:59"],
-  ["Thursday", "00:00 - 23:59"],
-  ["Friday", "00:00 - 23:59"],
-  ["Saturday", "00:00 - 23:59"],
-  ["Sunday", "00:00 - 23:59"],
-] as const;
-
 const lodgeShots = [
   {
     src: "/lodge/pool-lapa.jpg",
@@ -34,6 +24,8 @@ const lodgeShots = [
 type LodgeHomeProps = {
   onViewMenu: () => void;
   viewMenuLabel: string;
+  openingHours?: { day: string; opens: string; closes: string }[];
+  promotions?: { id: string; title: string; details: string; active: boolean }[];
 };
 
 /**
@@ -41,7 +33,8 @@ type LodgeHomeProps = {
  * The guest HOME tab. Photos stay in fixed frames so they are cropped, not stretched,
  * and each frame, link, and button responds when the pointer moves over it.
  */
-export function LodgeHome({ onViewMenu, viewMenuLabel }: LodgeHomeProps) {
+export function LodgeHome({ onViewMenu, viewMenuLabel, openingHours = [], promotions = [] }: LodgeHomeProps) {
+  const visiblePromotions = promotions.filter((promotion) => promotion.active);
   return (
     <article className="lodge-home">
       <section className="lodge-hero">
@@ -124,6 +117,20 @@ export function LodgeHome({ onViewMenu, viewMenuLabel }: LodgeHomeProps) {
         </div>
       </section>
 
+      {visiblePromotions.length > 0 ? (
+        <section className="lodge-contact">
+          <div className="lodge-card">
+            <h2>Promotions</h2>
+            {visiblePromotions.map((promotion) => (
+              <p key={promotion.id}>
+                <span>{promotion.title}</span>
+                {promotion.details}
+              </p>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
       <section className="lodge-contact">
         <div className="lodge-card">
           <h2>Contact us</h2>
@@ -143,10 +150,19 @@ export function LodgeHome({ onViewMenu, viewMenuLabel }: LodgeHomeProps) {
         <div className="lodge-card">
           <h2>Opening hours</h2>
           <dl>
-            {openingHours.map(([dayName, hours]) => (
-              <div key={dayName}>
-                <dt>{dayName}</dt>
-                <dd>{hours}</dd>
+            {(openingHours.length > 0
+              ? openingHours
+              : ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map((day) => ({
+                  day,
+                  opens: "00:00",
+                  closes: "23:59",
+                }))
+            ).map((openingDay) => (
+              <div key={openingDay.day}>
+                <dt>{openingDay.day}</dt>
+                <dd>
+                  {openingDay.opens} - {openingDay.closes}
+                </dd>
               </div>
             ))}
           </dl>

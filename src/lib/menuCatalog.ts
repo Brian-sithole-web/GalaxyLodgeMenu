@@ -1,3 +1,5 @@
+import { publishSharedCatalog } from "@/lib/lodgeSync";
+
 export const menuCatalogStorageKey = "galaxylodge-menu-catalog";
 export const menuCatalogChangedEvent = "galaxylodge-catalog";
 
@@ -258,7 +260,7 @@ function createMenuItem(
 }
 
 /** Helper. The first menu a new lodge sees before they add their own. */
-function createSeedCatalog(): MenuCatalog {
+export function createSeedCatalog(): MenuCatalog {
   const sauceGroupId = createMenuRecordId();
   const sauceGroup: ModifierGroup = {
     id: sauceGroupId,
@@ -513,10 +515,133 @@ export function readDishPhotoFile(pictureFile: File): Promise<{ photoDataUrl: st
   });
 }
 
-/** Helper. Saves the catalog on this browser only. The guest menu reloads when this runs. */
+/**
+ * Command. Adds dishes from an Excel CSV export.
+ * The first row must be name, category, description, price.
+ */
+export function importDishesFromCsv(
+  catalog: MenuCatalog,
+  csvText: string,
+): { catalog: MenuCatalog; count: number } | { error: "header" } {
+  const rows = parseCsvRows(csvText).filter((row) => row.some((cell) => cell.trim().length > 0));
+  if (rows.length < 2) {
+    return { error: "header" };
+  }
+  const header = rows[0].map((cell) => cell.trim().toLowerCase());
+  const nameIndex = header.indexOf("name");
+  const categoryIndex = header.indexOf("category");
+  const descriptionIndex = header.indexOf("description");
+  const priceIndex = header.indexOf("price");
+  if (nameIndex < 0 || categoryIndex < 0 || priceIndex < 0) {
+    return { error: "header" };
+  }
+
+  const menu = catalog.menus[0];
+  if (!menu) {
+    return { error: "header" };
+  }
+
+  let importedCount = 0;
+  const categories = menu.categories.map((category) => ({ ...category, items: [...category.items] }));
+  for (const row of rows.slice(1)) {
+    const itemName = (row[nameIndex] ?? "").trim();
+    const categoryName = (row[categoryIndex] ?? "").trim();
+    const description = descriptionIndex >= 0 ? (row[descriptionIndex] ?? "").trim() : "";
+    const price = (row[priceIndex] ?? "").trim().replace(/[^0-9.]/g, "");
+    if (!itemName || !categoryName || !price || Number(price) < 0) {
+      continue;
+    }
+    let category = categories.find((currentCategory) => currentCategory.name.toLowerCase() === categoryName.toLowerCase());
+    if (!category) {
+      category = {
+        id: createMenuRecordId(),
+        name: categoryName.slice(0, 40),
+        description: "",
+        visible: true,
+        modifierGroupIds: [],
+        items: [],
+      };
+      categories.push(category);
+    }
+    category.items.push(
+      createMenuItem({
+        name: itemName.slice(0, 80),
+        description: description.slice(0, 280),
+        labels: [],
+        serviceModes: ["Dine-in", "Takeaway"],
+        size: "1",
+        unit: "plate",
+        prepTimeMinutes: "10",
+        ingredientWarnings: [],
+        featured: false,
+        soldOut: false,
+        visible: true,
+        prices: [{ label: "Regular", amount: price }],
+        modifierGroupIds: [],
+        localizedName: "",
+        localizedDescription: "",
+      }),
+    );
+    importedCount += 1;
+  }
+
+  if (importedCount === 0) {
+    return { error: "header" };
+  }
+
+  return {
+    count: importedCount,
+    catalog: {
+      ...catalog,
+      menus: catalog.menus.map((currentMenu) => (currentMenu.id === menu.id ? { ...currentMenu, categories } : currentMenu)),
+    },
+  };
+}
+
+/** Helper. Splits a CSV file, including commas that sit inside quotes. */
+function parseCsvRows(csvText: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let inQuotes = false;
+  const text = csvText.replace(/^\uFEFF/, "");
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index];
+    if (inQuotes) {
+      if (character === '"' && text[index + 1] === '"') {
+        cell += '"';
+        index += 1;
+      } else if (character === '"') {
+        inQuotes = false;
+      } else {
+        cell += character;
+      }
+      continue;
+    }
+    if (character === '"') {
+      inQuotes = true;
+    } else if (character === ",") {
+      row.push(cell);
+      cell = "";
+    } else if (character === "\n") {
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = "";
+    } else if (character !== "\r") {
+      cell += character;
+    }
+  }
+  row.push(cell);
+  rows.push(row);
+  return rows;
+}
+
+/** Helper. Saves the catalog locally and sends it to the shared book when staff are signed in. */
 export function writeMenuCatalog(catalog: MenuCatalog): void {
   window.localStorage.setItem(menuCatalogStorageKey, JSON.stringify(catalog));
   window.dispatchEvent(new Event(menuCatalogChangedEvent));
+  void publishSharedCatalog(catalog);
 }
 
 function cloneModifierGroup(modifierGroup: ModifierGroup): ModifierGroup {

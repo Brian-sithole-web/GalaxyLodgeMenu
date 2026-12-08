@@ -17,6 +17,7 @@ import {
   type MenuCategory,
   type MenuItem,
 } from "@/lib/menuCatalog";
+import { loadSharedCatalog } from "@/lib/lodgeSync";
 
 type EditorTab = "menu" | "modifiers" | "preview";
 
@@ -44,14 +45,26 @@ export function MenuEditor() {
   const [formError, setFormError] = useState("");
 
   useEffect(() => {
-    const catalog = readMenuCatalog();
-    const foundMenu = catalog.menus.find((currentMenu) => currentMenu.id === menuId);
-    if (!foundMenu) {
-      setMissingMenu(true);
-      return;
-    }
-    setMenu(foundMenu);
-    setSelectedCategoryId(foundMenu.categories[0]?.id ?? "");
+    let cancelled = false;
+    void loadSharedCatalog().then((sharedCatalog) => {
+      if (cancelled) {
+        return;
+      }
+      const catalog = sharedCatalog ?? readMenuCatalog();
+      if (sharedCatalog) {
+        window.localStorage.setItem("galaxylodge-menu-catalog", JSON.stringify(sharedCatalog));
+      }
+      const foundMenu = catalog.menus.find((currentMenu) => currentMenu.id === menuId);
+      if (!foundMenu) {
+        setMissingMenu(true);
+        return;
+      }
+      setMenu(foundMenu);
+      setSelectedCategoryId(foundMenu.categories[0]?.id ?? "");
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [menuId]);
 
   function persistMenu(nextMenu: LodgeMenu) {

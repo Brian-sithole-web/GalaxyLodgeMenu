@@ -61,6 +61,7 @@ export function AdminShell({ emailAddress, children }: AdminShellProps) {
 
   /** Event handler. Leaves the admin and returns to the login card. */
   function handleSignOut() {
+    void fetch("/api/auth/logout", { method: "POST" });
     clearLodgeSession();
     router.replace("/login");
   }

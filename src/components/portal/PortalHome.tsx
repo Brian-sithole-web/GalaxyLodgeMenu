@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useLodgeService } from "@/components/floor/useLodgeService";
 import { downloadChartFile } from "@/components/portal/chartDownload";
 import { IntroActions } from "@/components/portal/IntroActions";
@@ -12,6 +12,7 @@ import {
   chartValuesByDate,
   formatOrderTotal,
   listLodgeStores,
+  mostSoldFoods,
   ordersForPeriod,
   summarizeOrders,
   type ChartTableRow,
@@ -50,6 +51,7 @@ export function PortalHome() {
     belongsToSelectedStore(guestFeedback.storeId, selectedStoreId, stores),
   ).length;
   const orderSummary = summarizeOrders(periodOrders);
+  const soldDishes = mostSoldFoods(periodOrders);
   const chartPoints = chartValuesByDate(periodOrders, chartMetric);
   const chartRows = chartTableByDate(periodOrders);
   const peakChartValue = Math.max(0, ...chartPoints.map((chartPoint) => chartPoint.value));
@@ -200,8 +202,23 @@ export function PortalHome() {
         </div>
       </article>
       <div className="dashboard-side">
-        <InsightCard title={t("qrScanCount")} />
-        <InsightCard title={t("mostSoldFoods")} />
+        <InsightCard title={t("qrScanCount")}>
+          <p className="summary-value">{lodgeService?.qrScanCount ?? 0}</p>
+        </InsightCard>
+        <InsightCard title={t("mostSoldFoods")}>
+          {soldDishes.length === 0 ? (
+            <EmptyRecords />
+          ) : (
+            <ul className="connected-list">
+              {soldDishes.map((soldDish) => (
+                <li key={soldDish.itemName}>
+                  <span>{soldDish.itemName}</span>
+                  <strong>{t("soldCount", { count: soldDish.quantity })}</strong>
+                </li>
+              ))}
+            </ul>
+          )}
+        </InsightCard>
       </div>
     </section>
     </div>
@@ -336,11 +353,11 @@ function formatAxisTick(axisTick: number): string {
  * Presentational component in src/components/portal/PortalHome.tsx.
  * One of the two stacked cards on the right of the dashboard.
  */
-function InsightCard({ title }: { title: string }) {
+function InsightCard({ title, children }: { title: string; children: ReactNode }) {
   return (
     <article className="dashboard-card insight-card">
       <h2>{title}</h2>
-      <EmptyRecords />
+      {children}
     </article>
   );
 }

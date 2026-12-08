@@ -32,8 +32,8 @@ export function RegisterForm() {
     setStatusMessage(t("googleSignUpLater"));
   }
 
-  /** Event handler. Checks the sign-up fields, then opens the portal with this email. */
-  function handleSubmit(submitEvent: FormEvent<HTMLFormElement>) {
+  /** Event handler. Creates the account on the server, then opens the portal. */
+  async function handleSubmit(submitEvent: FormEvent<HTMLFormElement>) {
     submitEvent.preventDefault();
     setStatusMessage("");
 
@@ -48,6 +48,20 @@ export function RegisterForm() {
     setRobotError(nextRobotError);
 
     if (nextEmailError || nextPasswordError || nextTermsError || nextRobotError) {
+      return;
+    }
+
+    const response = await fetch("/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ emailAddress: emailAddress.trim(), password: passwordValue }),
+    });
+    if (response.status === 409) {
+      setStatusMessage(t("accountExists"));
+      return;
+    }
+    if (!response.ok) {
+      setEmailError(t("enterValidEmail"));
       return;
     }
 

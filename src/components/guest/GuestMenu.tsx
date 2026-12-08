@@ -8,14 +8,15 @@ import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { isValidEmailAddress } from "@/lib/emailAddress";
 import { readGuestUpdateEmail, saveGuestUpdateEmail } from "@/lib/lodgeSession";
 import {
-  addGuestFeedback,
   formatOrderTotal,
+  normalizeTaxRate,
   ordersForGuestEmail,
-  placeGuestOrder,
   type OrderLine,
   type PaymentMethod,
 } from "@/lib/lodgeService";
 import { orderUpdateTemplate } from "@/lib/orderUpdateTemplate";
+import { orderMailMessageKey, requestOrderUpdateMail, type OrderMailNotice } from "@/lib/requestOrderUpdateMail";
+import { rememberGuestBookEmail } from "@/lib/lodgeSync";
 import { formatMenuPrice, type MenuCatalog, type MenuItem } from "@/lib/menuCatalog";
 import { useMenuCatalog } from "@/components/menus/useMenuCatalog";
 
@@ -51,12 +52,13 @@ type GuestMenuProps = {
 /**
  * Client screen in src/components/guest.
  * The customer menu. Adding a dish updates the cart badge and the cart totals.
- * Placing the order writes the same invoice the floor, Food orders, and the dashboard read.
+ * Placing the order writes the same invoice the floor, Food orders, and the dashboard read,
+ * then asks the server to mail that stage to the email stored on the invoice.
  * A scan opens the menu with no email on file. The customer types their own email and places that scan's order.
  */
 export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
-  const { t } = useLanguage();
-  const { lodgeService, saveLodgeService } = useLodgeService();
+  const { t, languageCode } = useLanguage();
+  const { lodgeService, replaceLodgeService } = useLodgeService();
   const menuCatalog = useMenuCatalog();
   const [categoryId, setCategoryId] = useState(specialsChoice);
   const [searchText, setSearchText] = useState("");
@@ -74,6 +76,7 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
   const [tableId, setTableId] = useState("");
   const [guestEmail, setGuestEmail] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
+  const [tipPercent, setTipPercent] = useState(0);
   const [formError, setFormError] = useState("");
   const [placedInvoiceId, setPlacedInvoiceId] = useState("");
   const [updateEmail, setUpdateEmail] = useState("");
@@ -81,10 +84,16 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
   const [confirmedUpdateEmail, setConfirmedUpdateEmail] = useState("");
   const [updateEmailError, setUpdateEmailError] = useState("");
   const [guestScreen, setGuestScreen] = useState<"home" | "menu" | "updates">(initialScreen);
+  const [orderMailNotice, setOrderMailNotice] = useState<OrderMailNotice | "">("");
+  const [orderMailAddress, setOrderMailAddress] = useState("");
 
   const dishes = useMemo(() => (menuCatalog ? dishesFromCatalog(menuCatalog) : []), [menuCatalog]);
 
   useEffect(() => {
+    if (!window.sessionStorage.getItem("galaxylodge-scan-counted")) {
+      window.sessionStorage.setItem("galaxylodge-scan-counted", "1");
+      void fetch("/api/scans", { method: "POST" });
+    }
     setConfirmedUpdateEmail(readGuestUpdateEmail());
     const tableFromScan = new URLSearchParams(window.location.search).get("table") ?? "";
     if (tableFromScan) {
@@ -195,8 +204,8 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
     });
   }
 
-  /** Event handler. Places this scan's order with the email the customer typed, then asks them to press Yes. */
-  function handlePlaceOrder() {
+  /** Event handler. Places this scan's order on the shared book, then asks the guest to press Yes. */
+  async function handlePlaceOrder() {
     if (!lodgeService || cartLines.length === 0) {
       return;
     }
@@ -205,22 +214,45 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
       setFormError(t("enterWorkingEmail"));
       return;
     }
-    const nextService = placeGuestOrder(lodgeService, {
-      tableId: tableId || null,
-      guestEmail: trimmedEmail,
-      paymentMethod,
-      lines: cartLines,
+    const tipAmount = Math.round(cartTotal * tipPercent) / 100;
+    const response = await fetch("/api/guest/orders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        tableId: tableId || null,
+        guestEmail: trimmedEmail,
+        paymentMethod,
+        lines: cartLines,
+        languageCode,
+        tipAmount,
+      }),
     });
-    if (nextService === lodgeService) {
+    if (!response.ok) {
       setFormError(t("cartEmpty"));
       return;
     }
-    const placedOrder = nextService.orders[0];
-    saveLodgeService(nextService);
+    const body = (await response.json()) as {
+      order?: { invoiceId: string; guestEmail: string };
+      lodge?: NonNullable<typeof lodgeService>;
+    };
+    rememberGuestBookEmail(trimmedEmail);
+    if (body.lodge) {
+      replaceLodgeService(body.lodge);
+    }
+    const placedOrder = body.lodge?.orders[0];
+    if (placedOrder) {
+      setOrderMailAddress(placedOrder.guestEmail);
+      setOrderMailNotice("");
+      void requestOrderUpdateMail(placedOrder, body.lodge?.lodgeName || "Galaxy Lodge").then((notice) => {
+        if (notice !== "skipped") {
+          setOrderMailNotice(notice);
+        }
+      });
+    }
     setCartLines([]);
     setFormError("");
     setGuestEmail("");
-    setPlacedInvoiceId(placedOrder?.invoiceId ?? "");
+    setPlacedInvoiceId(body.order?.invoiceId ?? "");
     setUpdateEmail(trimmedEmail);
     setEmailPendingConfirmation(trimmedEmail);
     setCartOpen(false);
@@ -228,8 +260,8 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
-  /** Event handler. Saves the feedback form onto the shared lodge record. */
-  function handleSendFeedback() {
+  /** Event handler. Saves the feedback form on the shared book. */
+  async function handleSendFeedback() {
     if (!lodgeService) {
       return;
     }
@@ -239,18 +271,21 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
       return;
     }
     const tableName = lodgeService.tables.find((diningTable) => diningTable.id === feedbackTableId)?.name ?? "";
-    const nextService = addGuestFeedback(lodgeService, {
-      guestName: feedbackName,
-      guestEmail: trimmedEmail,
-      tableName,
-      rating: feedbackRating,
-      message: feedbackNote,
+    const response = await fetch("/api/guest/feedback", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        guestName: feedbackName,
+        guestEmail: trimmedEmail,
+        tableName,
+        rating: feedbackRating,
+        message: feedbackNote,
+      }),
     });
-    if (nextService === lodgeService) {
+    if (!response.ok) {
       setFeedbackError(t("feedbackPrompt"));
       return;
     }
-    saveLodgeService(nextService);
     setFeedbackName("");
     setFeedbackEmail("");
     setFeedbackTableId("");
@@ -321,6 +356,8 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
       {guestScreen === "home" ? (
         <LodgeHome
           viewMenuLabel={t("viewMenu")}
+          openingHours={lodgeService?.openingHours}
+          promotions={lodgeService?.promotions}
           onViewMenu={() => {
             setGuestScreen("menu");
             window.scrollTo({ top: 0, behavior: "smooth" });
@@ -334,6 +371,9 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
             <p className="order-update-kicker">{t("orderUpdatesSignOff")}</p>
             <h2>{t("orderUpdatesTitle")}</h2>
             <p>{t("orderUpdatesLead")}</p>
+            {orderMailNotice && orderMailNotice !== "skipped" ? (
+              <p className="order-mail-notice">{t(orderMailMessageKey(orderMailNotice), { email: orderMailAddress })}</p>
+            ) : null}
           </header>
           {emailPendingConfirmation ? (
             <section className="order-update-card">
@@ -593,13 +633,30 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
                 value={paymentMethod}
                 onChange={(changeEvent) => setPaymentMethod(changeEvent.target.value as PaymentMethod)}
               >
-                <option value="cash">{t("cash")}</option>
-                <option value="card">{t("card")}</option>
+                {lodgeService?.paymentSetup.cashEnabled !== false ? <option value="cash">{t("cash")}</option> : null}
+                {lodgeService?.paymentSetup.cardEnabled !== false ? <option value="card">{t("card")}</option> : null}
+              </select>
+            </label>
+            <label>
+              {t("tip")}
+              <select value={tipPercent} onChange={(changeEvent) => setTipPercent(Number(changeEvent.target.value))}>
+                <option value={0}>{t("noTip")}</option>
+                <option value={10}>10%</option>
+                <option value={15}>15%</option>
+                <option value={20}>20%</option>
               </select>
             </label>
             <p className="guest-cart-total">
+              <span>{t("taxRate")}</span>
+              <strong>{normalizeTaxRate(lodgeService?.taxRatePercent)}%</strong>
+            </p>
+            <p className="guest-cart-total">
               <span>{t("cartTotal")}</span>
-              <strong>{formatMenuPrice(String(cartTotal))}</strong>
+              <strong>
+                {formatMenuPrice(
+                  String(cartTotal + (cartTotal * normalizeTaxRate(lodgeService?.taxRatePercent)) / 100 + (cartTotal * tipPercent) / 100),
+                )}
+              </strong>
             </p>
             {formError ? <p className="guest-error">{formError}</p> : null}
             <button type="button" className="guest-place" disabled={cartLines.length === 0} onClick={handlePlaceOrder}>

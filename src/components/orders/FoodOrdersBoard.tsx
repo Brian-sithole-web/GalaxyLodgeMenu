@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NeedHelpButton } from "@/components/auth/NeedHelpButton";
 import { IntroActions } from "@/components/portal/IntroActions";
 import { useLodgeService } from "@/components/floor/useLodgeService";
@@ -22,6 +22,7 @@ import {
   type PaidStatus,
   type PaymentMethod,
 } from "@/lib/lodgeService";
+import { orderMailMessageKey, requestOrderUpdateMail, type OrderMailNotice } from "@/lib/requestOrderUpdateMail";
 
 type OrderListTab = "open" | "deleted";
 
@@ -49,6 +50,24 @@ const emptyFilters: OrderFilters = {
 
 const pageSizeChoices = [10, 25, 50];
 
+/** Helper. A short tone so the kitchen hears a new invoice without watching the list. */
+function playKitchenChime() {
+  try {
+    const audioContext = new AudioContext();
+    const tone = audioContext.createOscillator();
+    const volume = audioContext.createGain();
+    tone.frequency.value = 880;
+    volume.gain.value = 0.05;
+    tone.connect(volume);
+    volume.connect(audioContext.destination);
+    tone.start();
+    tone.stop(audioContext.currentTime + 0.18);
+    window.setTimeout(() => void audioContext.close(), 400);
+  } catch {
+    // A browser can block sound until the kitchen has clicked the page.
+  }
+}
+
 const paidStatusKeys: Record<PaidStatus, MessageKey> = {
   paid: "paid",
   unpaid: "unpaid",
@@ -74,8 +93,26 @@ const paymentMethodKeys: Record<PaymentMethod, MessageKey> = {
 export function FoodOrdersBoard() {
   const { t } = useLanguage();
   const { lodgeService, saveLodgeService } = useLodgeService();
+  const seenOrderIds = useRef<Set<string> | null>(null);
+
+  useEffect(() => {
+    if (!lodgeService) {
+      return;
+    }
+    const openOrderIds = new Set(lodgeService.orders.filter((foodOrder) => !foodOrder.deleted).map((foodOrder) => foodOrder.id));
+    if (seenOrderIds.current) {
+      openOrderIds.forEach((orderId) => {
+        if (!seenOrderIds.current?.has(orderId)) {
+          playKitchenChime();
+        }
+      });
+    }
+    seenOrderIds.current = openOrderIds;
+  }, [lodgeService]);
   const foodOrders = lodgeService?.orders ?? [];
   const [activeTab, setActiveTab] = useState<OrderListTab>("open");
+  const [orderMailNotice, setOrderMailNotice] = useState<OrderMailNotice | "">("");
+  const [orderMailAddress, setOrderMailAddress] = useState("");
   const [draftFilters, setDraftFilters] = useState<OrderFilters>(emptyFilters);
   const [appliedFilters, setAppliedFilters] = useState<OrderFilters>(emptyFilters);
   const [rowsPerPage, setRowsPerPage] = useState(10);
@@ -189,15 +226,35 @@ export function FoodOrdersBoard() {
       saveLodgeService(restoreFoodOrder(lodgeService, orderId));
       return;
     }
-    saveLodgeService(
-      patchFoodOrder(lodgeService, orderId, {
-        ...(patch.paymentMethod ? { paymentMethod: patch.paymentMethod } : {}),
-        ...(patch.paidStatus ? { paidStatus: patch.paidStatus } : {}),
-        ...(patch.orderProgress ? { orderProgress: patch.orderProgress } : {}),
-        ...(patch.guestEmail !== undefined ? { guestEmail: patch.guestEmail } : {}),
-        ...(patch.totalAmount !== undefined ? { totalAmount: patch.totalAmount } : {}),
-      }),
+    const currentOrder = lodgeService.orders.find((foodOrder) => foodOrder.id === orderId);
+    const progressChanged = Boolean(
+      currentOrder &&
+        !currentOrder.deleted &&
+        patch.orderProgress &&
+        patch.orderProgress !== currentOrder.orderProgress,
     );
+    const nextService = patchFoodOrder(lodgeService, orderId, {
+      ...(patch.paymentMethod ? { paymentMethod: patch.paymentMethod } : {}),
+      ...(patch.paidStatus ? { paidStatus: patch.paidStatus } : {}),
+      ...(patch.orderProgress ? { orderProgress: patch.orderProgress } : {}),
+      ...(patch.guestEmail !== undefined ? { guestEmail: patch.guestEmail } : {}),
+      ...(patch.totalAmount !== undefined ? { totalAmount: patch.totalAmount } : {}),
+    });
+    saveLodgeService(nextService);
+    if (!progressChanged) {
+      return;
+    }
+    const updatedOrder = nextService.orders.find((foodOrder) => foodOrder.id === orderId);
+    if (!updatedOrder) {
+      return;
+    }
+    setOrderMailAddress(updatedOrder.guestEmail.trim());
+    setOrderMailNotice("");
+    void requestOrderUpdateMail(updatedOrder, nextService.lodgeName).then((notice) => {
+      if (notice !== "skipped") {
+        setOrderMailNotice(notice);
+      }
+    });
   }
 
   /** Command. Moves this invoice onto a free table and frees the one it left. */
@@ -227,6 +284,9 @@ export function FoodOrdersBoard() {
             <CheckMark />
           </h2>
           <p>{t("orderMonitoring")}</p>
+          {orderMailNotice && orderMailNotice !== "skipped" ? (
+            <p className="order-mail-notice">{t(orderMailMessageKey(orderMailNotice), { email: orderMailAddress })}</p>
+          ) : null}
         </div>
         <IntroActions />
       </header>

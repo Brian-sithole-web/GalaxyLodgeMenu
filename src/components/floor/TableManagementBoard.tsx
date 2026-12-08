@@ -23,6 +23,7 @@ import {
   type TableStatus,
 } from "@/lib/lodgeService";
 import { useLodgeService } from "@/components/floor/useLodgeService";
+import { orderMailMessageKey, requestOrderUpdateMail, type OrderMailNotice } from "@/lib/requestOrderUpdateMail";
 
 const statusLabelKeys: Record<TableStatus, MessageKey> = {
   available: "tableAvailable",
@@ -44,10 +45,12 @@ const extraTableSeats = 4;
  * and clearing frees the table without deleting that invoice.
  */
 export function TableManagementBoard() {
-  const { t } = useLanguage();
+  const { t, languageCode } = useLanguage();
   const { lodgeService, saveLodgeService } = useLodgeService();
   const [tableName, setTableName] = useState("");
   const [formError, setFormError] = useState("");
+  const [orderMailNotice, setOrderMailNotice] = useState<OrderMailNotice | "">("");
+  const [orderMailAddress, setOrderMailAddress] = useState("");
   const [seatTableId, setSeatTableId] = useState<string | null>(null);
   const [guestEmail, setGuestEmail] = useState("");
   const [openingTotal, setOpeningTotal] = useState("");
@@ -81,12 +84,33 @@ export function TableManagementBoard() {
     setTableName("");
   }
 
-  /** Event handler. Writes the customer's order status onto the shared invoice for this table. */
+  /** Event handler. Writes the customer's order status onto the shared invoice, then mails that stage. */
   function updateCustomerStatus(orderId: string, orderProgress: OrderProgress) {
     if (!lodgeService) {
       return;
     }
-    saveLodgeService(patchFoodOrder(lodgeService, orderId, { orderProgress }));
+    const currentOrder = lodgeService.orders.find((foodOrder) => foodOrder.id === orderId);
+    if (!currentOrder || currentOrder.deleted || currentOrder.orderProgress === orderProgress) {
+      return;
+    }
+    const nextService = patchFoodOrder(lodgeService, orderId, { orderProgress });
+    saveLodgeService(nextService);
+    const updatedOrder = nextService.orders.find((foodOrder) => foodOrder.id === orderId);
+    if (!updatedOrder) {
+      return;
+    }
+    publishOrderMail(updatedOrder, nextService.lodgeName);
+  }
+
+  /** Helper. Asks the server to mail this stage to the email already stored on the invoice. */
+  function publishOrderMail(foodOrder: FoodOrder, lodgeName: string) {
+    setOrderMailAddress(foodOrder.guestEmail.trim());
+    setOrderMailNotice("");
+    void requestOrderUpdateMail(foodOrder, lodgeName).then((notice) => {
+      if (notice !== "skipped") {
+        setOrderMailNotice(notice);
+      }
+    });
   }
 
   /** Event handler. Opens the seat dialog for one free or reserved table. */
@@ -117,7 +141,13 @@ export function TableManagementBoard() {
     }
 
     setSeatError("");
-    saveLodgeService(seatDiningTable(lodgeService, seatTable.id, trimmedEmail, totalAmount));
+    const previousOrderId = lodgeService.orders[0]?.id;
+    const nextService = seatDiningTable(lodgeService, seatTable.id, trimmedEmail, totalAmount, languageCode);
+    saveLodgeService(nextService);
+    const placedOrder = nextService.orders[0];
+    if (placedOrder && placedOrder.id !== previousOrderId) {
+      publishOrderMail(placedOrder, nextService.lodgeName);
+    }
     setSeatTableId(null);
   }
 
@@ -130,6 +160,9 @@ export function TableManagementBoard() {
             <CheckMark />
           </h2>
           <p>{t("tableManagementSummary")}</p>
+          {orderMailNotice && orderMailNotice !== "skipped" ? (
+            <p className="order-mail-notice">{t(orderMailMessageKey(orderMailNotice), { email: orderMailAddress })}</p>
+          ) : null}
         </div>
       </header>
 

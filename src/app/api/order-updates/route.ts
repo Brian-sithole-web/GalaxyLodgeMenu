@@ -1,0 +1,172 @@
+import { NextResponse } from "next/server";
+import { isValidEmailAddress } from "@/lib/emailAddress";
+import { isLanguageCode, type LanguageCode } from "@/lib/i18n/languages";
+import { sendOutboundMail } from "@/lib/orderMailTransport";
+import { buildOrderUpdateMessage, type OrderUpdateLine, type OrderUpdateMailInput } from "@/lib/orderUpdateMessage";
+import type { OrderProgress } from "@/lib/lodgeService";
+
+const orderProgressValues: OrderProgress[] = ["received", "preparing", "completed"];
+const invoicePattern = /^INVOICE-\d{6}-\d{1,6}$/;
+const maxBodyCharacters = 8000;
+const maxSendsPerMinute = 8;
+const recentSends = new Map<string, number[]>();
+
+/**
+ * Action in src/app/api/order-updates/route.ts.
+ * Sends one order-stage letter to the email stored on that order.
+ * The order book lives in the browser, so this handler checks the shape of
+ * the message before it uses the mailbox. It does not look up a user row.
+ */
+export async function POST(request: Request) {
+  if (!allowSend(clientAddress(request))) {
+    return NextResponse.json({ sent: false, reason: "failed" }, { status: 429 });
+  }
+
+  const rawBody = await request.text();
+  if (rawBody.length === 0 || rawBody.length > maxBodyCharacters) {
+    return NextResponse.json({ sent: false, reason: "rejected" }, { status: 400 });
+  }
+
+  let parsedBody: unknown;
+  try {
+    parsedBody = JSON.parse(rawBody) as unknown;
+  } catch {
+    return NextResponse.json({ sent: false, reason: "rejected" }, { status: 400 });
+  }
+
+  const mailInput = readOrderUpdate(parsedBody);
+  if (!mailInput) {
+    return NextResponse.json({ sent: false, reason: "rejected" }, { status: 400 });
+  }
+
+  const message = buildOrderUpdateMessage(mailInput);
+  const result = await sendOutboundMail({
+    toAddress: mailInput.guestEmail,
+    subject: message.subject,
+    text: message.text,
+    html: message.html,
+  });
+
+  if (result === "sent") {
+    return NextResponse.json({ sent: true });
+  }
+  if (result === "not_connected") {
+    return NextResponse.json({ sent: false, reason: "not_connected" }, { status: 503 });
+  }
+  return NextResponse.json({ sent: false, reason: "failed" }, { status: 502 });
+}
+
+/** Helper. Keeps one browser from using the lodge mailbox as an open sender. */
+function allowSend(clientKey: string): boolean {
+  const now = Date.now();
+  const recent = (recentSends.get(clientKey) ?? []).filter((sentAt) => now - sentAt < 60_000);
+  if (recent.length >= maxSendsPerMinute) {
+    recentSends.set(clientKey, recent);
+    return false;
+  }
+  recent.push(now);
+  recentSends.set(clientKey, recent);
+  return true;
+}
+
+/** Helper. The calling address, used only to count sends. It is not logged. */
+function clientAddress(request: Request): string {
+  const forwardedFor = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "";
+  if (forwardedFor && /^[a-zA-Z0-9:.]{3,64}$/.test(forwardedFor)) {
+    return forwardedFor;
+  }
+  return "local";
+}
+
+/**
+ * Helper. Accepts only an order-stage letter.
+ * Lodge name, invoice, place, and dish names are length-checked so they
+ * cannot add mail headers or turn this route into a general mail form.
+ */
+function readOrderUpdate(value: unknown): OrderUpdateMailInput | null {
+  if (!value || typeof value !== "object") {
+    return null;
+  }
+
+  const record = value as Record<string, unknown>;
+  const guestEmail = plainText(record.guestEmail, 254);
+  const invoiceId = plainText(record.invoiceId, 24);
+  const lodgeName = plainText(record.lodgeName, 80);
+  const collectionPlace = plainText(record.collectionPlace, 80);
+  const languageCode = typeof record.languageCode === "string" ? record.languageCode : "";
+  const orderProgress = record.orderProgress;
+  const lines = readLines(record.lines);
+  const totalAmount = typeof record.totalAmount === "number" ? record.totalAmount : Number.NaN;
+
+  if (!guestEmail || !isValidEmailAddress(guestEmail)) {
+    return null;
+  }
+  if (!invoiceId || !invoicePattern.test(invoiceId)) {
+    return null;
+  }
+  if (!lodgeName) {
+    return null;
+  }
+  if (collectionPlace === null) {
+    return null;
+  }
+  if (!isLanguageCode(languageCode)) {
+    return null;
+  }
+  if (!isOrderProgress(orderProgress) || !lines) {
+    return null;
+  }
+  if (!Number.isFinite(totalAmount) || totalAmount < 0 || totalAmount > 1_000_000) {
+    return null;
+  }
+
+  return {
+    guestEmail,
+    invoiceId,
+    lodgeName,
+    collectionPlace,
+    orderProgress,
+    languageCode: languageCode as LanguageCode,
+    lines,
+    totalAmount: Math.round(totalAmount * 100) / 100,
+  };
+}
+
+/** Helper. Dish lines shown in the letter. Empty is allowed. A broken line rejects the letter. */
+function readLines(value: unknown): OrderUpdateLine[] | null {
+  if (!Array.isArray(value) || value.length > 40) {
+    return null;
+  }
+
+  const lines: OrderUpdateLine[] = [];
+  for (const entry of value) {
+    if (!entry || typeof entry !== "object") {
+      return null;
+    }
+    const record = entry as Record<string, unknown>;
+    const itemName = plainText(record.itemName, 80);
+    const quantity = record.quantity;
+    if (!itemName || !Number.isInteger(quantity) || Number(quantity) < 1 || Number(quantity) > 20) {
+      return null;
+    }
+    lines.push({ itemName, quantity: Number(quantity) });
+  }
+  return lines;
+}
+
+/** Helper. One line of text. Control characters are removed so they cannot break the letter. */
+function plainText(value: unknown, maxLength: number): string | null {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const cleaned = value.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim();
+  if (cleaned.length > maxLength) {
+    return null;
+  }
+  return cleaned;
+}
+
+/** Helper. The three kitchen stages this letter is allowed to announce. */
+function isOrderProgress(value: unknown): value is OrderProgress {
+  return typeof value === "string" && orderProgressValues.some((orderProgress) => orderProgress === value);
+}

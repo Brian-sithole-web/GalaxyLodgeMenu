@@ -3,7 +3,6 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { AdminShell } from "@/components/admin/AdminShell";
-import { readLodgeSession } from "@/lib/lodgeSession";
 
 type PortalFrameProps = {
   children: ReactNode;
@@ -19,12 +18,21 @@ export function PortalFrame({ children }: PortalFrameProps) {
   const [emailAddress, setEmailAddress] = useState("");
 
   useEffect(() => {
-    const session = readLodgeSession();
-    if (!session) {
-      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
-      return;
-    }
-    setEmailAddress(session.emailAddress);
+    let cancelled = false;
+    void fetch("/api/auth/session").then(async (response) => {
+      if (cancelled) {
+        return;
+      }
+      if (!response.ok) {
+        router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+        return;
+      }
+      const body = (await response.json()) as { emailAddress: string };
+      setEmailAddress(body.emailAddress);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [pathname, router]);
 
   if (!emailAddress) {
