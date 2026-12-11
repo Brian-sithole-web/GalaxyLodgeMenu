@@ -29,8 +29,14 @@ export async function requestOrderUpdateMail(foodOrder: FoodOrder, lodgeName: st
         lines: foodOrder.lines.map((line) => ({
           itemName: line.itemName,
           quantity: line.quantity,
+          unitAmount: line.unitAmount,
         })),
         totalAmount: foodOrder.totalAmount,
+        taxAmount: foodOrder.taxAmount ?? 0,
+        tipAmount: foodOrder.tipAmount ?? 0,
+        discountAmount: foodOrder.discountAmount ?? 0,
+        paymentMethod: foodOrder.paymentMethod,
+        diningKind: foodOrder.diningKind,
       }),
     });
     const payload = (await response.json().catch(() => null)) as { sent?: boolean; reason?: string } | null;

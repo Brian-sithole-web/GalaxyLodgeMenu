@@ -41,6 +41,7 @@ export function PasswordField({
       <div className="password-field">
         <input
           id={fieldId}
+          name="password"
           className="password-input"
           type={passwordVisible ? "text" : "password"}
           value={passwordValue}

@@ -1,6 +1,8 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { defaultAdminEmailAddress } from "@/lib/defaultAdmin";
+import { isValidEmailAddress } from "@/lib/emailAddress";
 import { createSeedCatalog, type MenuCatalog } from "@/lib/menuCatalog";
 import {
   createSeedService,
@@ -34,6 +36,8 @@ type LodgeBookFile = {
 const bookPath = path.join(process.cwd(), "data", "lodge-book.json");
 
 let writeChain: Promise<unknown> = Promise.resolve();
+let cachedDefaultAdmin: AccountRecord | null = null;
+let cachedDefaultAdminKey = "";
 
 /**
  * Server helper in src/lib/server.
@@ -63,16 +67,21 @@ export async function readLodgeBook(): Promise<LodgeBookFile> {
     const storedBook = await readFile(bookPath, "utf8");
     const parsedBook = JSON.parse(storedBook) as LodgeBookFile;
     if (!parsedBook.lodge || !parsedBook.catalog) {
-      return seedBook();
+      return withDefaultAdmin(seedBook());
     }
     parsedBook.lodge = normalizeLodgeProfile(parsedBook.lodge);
     parsedBook.accounts = Array.isArray(parsedBook.accounts) ? parsedBook.accounts : [];
     parsedBook.resetTokens = Array.isArray(parsedBook.resetTokens) ? parsedBook.resetTokens : [];
     parsedBook.revision = Number.isInteger(parsedBook.revision) ? parsedBook.revision : 1;
-    return parsedBook;
+    return withDefaultAdmin(parsedBook);
   } catch {
-    const seededBook = seedBook();
-    await writeLodgeBook(seededBook);
+    const seededBook = withDefaultAdmin(seedBook());
+    try {
+      await writeLodgeBook(seededBook);
+    } catch {
+      // Vercel cannot keep data/lodge-book.json. The admin account still
+      // comes from ADMIN_PASSWORD on this request.
+    }
     return seededBook;
   }
 }
@@ -144,6 +153,48 @@ function seedBook(): LodgeBookFile {
     accounts: [],
     resetTokens: [],
   };
+}
+
+/**
+ * Helper. Builds the staff account from ADMIN_EMAIL and ADMIN_PASSWORD.
+ * The hash is cached so every menu read does not run scrypt again.
+ * Returns null when the password is missing or too short, so a deploy
+ * without those variables does not invent a password.
+ */
+function defaultAdminAccount(): AccountRecord | null {
+  const emailAddress = (process.env.ADMIN_EMAIL ?? defaultAdminEmailAddress).trim().toLowerCase();
+  const password = process.env.ADMIN_PASSWORD ?? "";
+  if (!isValidEmailAddress(emailAddress) || password.length < 8 || password.length > 72) {
+    return null;
+  }
+
+  const cacheKey = createHash("sha256").update(`${emailAddress}\n${password}`).digest("hex");
+  if (cachedDefaultAdmin && cachedDefaultAdminKey === cacheKey) {
+    return cachedDefaultAdmin;
+  }
+
+  const passwordRecord = hashPassword(password);
+  cachedDefaultAdmin = {
+    emailAddress,
+    passwordHash: passwordRecord.passwordHash,
+    passwordSalt: passwordRecord.passwordSalt,
+  };
+  cachedDefaultAdminKey = cacheKey;
+  return cachedDefaultAdmin;
+}
+
+/**
+ * Helper. Puts the environment admin on the book.
+ * When ADMIN_PASSWORD is set, that password is the one that signs in,
+ * including when an older copy of the same email is already stored.
+ */
+function withDefaultAdmin(book: LodgeBookFile): LodgeBookFile {
+  const defaultAdmin = defaultAdminAccount();
+  if (!defaultAdmin) {
+    return book;
+  }
+  const otherAccounts = book.accounts.filter((account) => account.emailAddress !== defaultAdmin.emailAddress);
+  return { ...book, accounts: [...otherAccounts, defaultAdmin] };
 }
 
 async function writeLodgeBook(book: LodgeBookFile): Promise<void> {

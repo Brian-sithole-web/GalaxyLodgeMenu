@@ -2,12 +2,16 @@ import { NextResponse } from "next/server";
 import { isValidEmailAddress } from "@/lib/emailAddress";
 import { isLanguageCode } from "@/lib/i18n/languages";
 import { placeGuestOrder, type OrderLine, type PaymentMethod } from "@/lib/lodgeService";
+import { sendOutboundMail } from "@/lib/orderMailTransport";
+import { buildOrderUpdateMessage, mailInputFromFoodOrder } from "@/lib/orderUpdateMessage";
 import { guestLodgeView, updateLodgeBook } from "@/lib/server/lodgeBook";
 
 /**
  * Command in src/app/api/guest/orders/route.ts.
- * Turns one scan's cart into an invoice on the shared book.
- * The kitchen sees it without sharing a browser with the guest.
+ * Turns one scan's cart into an invoice on the shared book, then mails the
+ * received receipt to the email stored on that invoice.
+ * The kitchen sees the order without sharing a browser with the guest.
+ * The invoice stays saved when the mailbox cannot accept the letter.
  */
 export async function POST(request: Request) {
   const body = await readJson(request);
@@ -47,7 +51,16 @@ export async function POST(request: Request) {
   if (!placed) {
     return NextResponse.json({ error: "The order could not be placed." }, { status: 400 });
   }
-  return NextResponse.json(placed);
+
+  const mailInput = mailInputFromFoodOrder(placed.order, placed.lodge.lodgeName || "Galaxy Lodge");
+  const message = buildOrderUpdateMessage(mailInput);
+  const mail = await sendOutboundMail({
+    toAddress: mailInput.guestEmail,
+    subject: message.subject,
+    text: message.text,
+    html: message.html,
+  });
+  return NextResponse.json({ ...placed, mail });
 }
 
 function readLines(value: unknown): OrderLine[] | null {

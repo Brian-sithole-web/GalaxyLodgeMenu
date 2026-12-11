@@ -5,6 +5,15 @@ import { writeStaffSession } from "@/lib/server/staffSession";
 
 /** Command in src/app/api/auth/register/route.ts. Stores a hashed password and signs the browser in. */
 export async function POST(request: Request) {
+  try {
+    return await registerAccount(request);
+  } catch {
+    return NextResponse.json({ error: "unavailable" }, { status: 503 });
+  }
+}
+
+/** Helper. Stores the new staff account, or reports that the address is already in use. */
+async function registerAccount(request: Request) {
   const body = await readAuthBody(request);
   if (!body) {
     return NextResponse.json({ error: "Rejected." }, { status: 400 });

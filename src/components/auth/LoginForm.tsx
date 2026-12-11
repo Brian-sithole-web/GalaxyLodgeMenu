@@ -5,8 +5,10 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { GoogleContinueButton } from "@/components/auth/GoogleContinueButton";
 import { PasswordField } from "@/components/auth/PasswordField";
+import { readSubmittedField } from "@/components/auth/readSubmittedField";
 import { RobotCheck } from "@/components/auth/RobotCheck";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
+import { defaultAdminEmailAddress } from "@/lib/defaultAdmin";
 import { isValidEmailAddress } from "@/lib/emailAddress";
 import {
   forgetRememberedEmailAddress,
@@ -19,12 +21,13 @@ import {
 /**
  * Client form in src/components/auth.
  * Collects email, password, remember-me, and the robot check, then opens the portal.
- * Accounts are not stored on a server yet. Only the email is kept in this browser.
+ * The email starts as the lodge admin address. A remembered email replaces it.
+ * The password is typed here and checked on the server. It is not stored in the page.
  */
 export function LoginForm() {
   const router = useRouter();
   const { t } = useLanguage();
-  const [emailAddress, setEmailAddress] = useState("");
+  const [emailAddress, setEmailAddress] = useState(defaultAdminEmailAddress);
   const [passwordValue, setPasswordValue] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
   const [robotConfirmed, setRobotConfirmed] = useState(false);
@@ -51,8 +54,15 @@ export function LoginForm() {
     submitEvent.preventDefault();
     setStatusMessage("");
 
-    const nextEmailError = isValidEmailAddress(emailAddress) ? "" : t("enterValidEmail");
-    const nextPasswordError = passwordValue.trim().length >= 8 ? "" : t("passwordTooShort");
+    const submittedEmailAddress = readSubmittedField(submitEvent.currentTarget, "emailAddress", emailAddress).trim();
+    const submittedPassword = readSubmittedField(submitEvent.currentTarget, "password", passwordValue);
+    setEmailAddress(submittedEmailAddress);
+    setPasswordValue(submittedPassword);
+
+    const nextEmailError = isValidEmailAddress(submittedEmailAddress) ? "" : t("enterValidEmail");
+    // Temporary: any email can sign in. The password length is not checked.
+    // const nextPasswordError = submittedPassword.trim().length >= 8 ? "" : t("passwordTooShort");
+    const nextPasswordError = "";
     const nextRobotError = robotConfirmed ? "" : t("confirmRobot");
 
     setEmailError(nextEmailError);
@@ -63,24 +73,27 @@ export function LoginForm() {
       return;
     }
 
-    const trimmedEmailAddress = emailAddress.trim();
     const response = await fetch("/api/auth/login", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ emailAddress: trimmedEmailAddress, password: passwordValue }),
+      body: JSON.stringify({ emailAddress: submittedEmailAddress, password: submittedPassword }),
     });
-    if (!response.ok) {
+    if (response.status === 401) {
       setStatusMessage(t("wrongPassword"));
+      return;
+    }
+    if (!response.ok) {
+      setStatusMessage(t("signInUnavailable"));
       return;
     }
 
     if (rememberMe) {
-      rememberEmailAddress(trimmedEmailAddress);
+      rememberEmailAddress(submittedEmailAddress);
     } else {
       forgetRememberedEmailAddress();
     }
 
-    saveLodgeSession({ emailAddress: trimmedEmailAddress });
+    saveLodgeSession({ emailAddress: submittedEmailAddress });
     const nextPath = readSafePortalPath(new URLSearchParams(window.location.search).get("next"));
     router.push(nextPath ?? "/portal");
   }
@@ -100,6 +113,7 @@ export function LoginForm() {
         </label>
         <input
           id="email-address"
+          name="emailAddress"
           className="field-input"
           type="email"
           value={emailAddress}

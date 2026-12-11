@@ -9,6 +9,7 @@ import { RobotCheck } from "@/components/auth/RobotCheck";
 import { useLanguage } from "@/components/i18n/LanguageProvider";
 import { isValidEmailAddress } from "@/lib/emailAddress";
 import { saveLodgeSession } from "@/lib/lodgeSession";
+import { readSubmittedField } from "@/components/auth/readSubmittedField";
 
 /**
  * Client form in src/components/auth.
@@ -37,8 +38,13 @@ export function RegisterForm() {
     submitEvent.preventDefault();
     setStatusMessage("");
 
-    const nextEmailError = isValidEmailAddress(emailAddress) ? "" : t("enterValidEmail");
-    const nextPasswordError = passwordValue.trim().length >= 8 ? "" : t("passwordTooShort");
+    const submittedEmailAddress = readSubmittedField(submitEvent.currentTarget, "emailAddress", emailAddress).trim();
+    const submittedPassword = readSubmittedField(submitEvent.currentTarget, "password", passwordValue);
+    setEmailAddress(submittedEmailAddress);
+    setPasswordValue(submittedPassword);
+
+    const nextEmailError = isValidEmailAddress(submittedEmailAddress) ? "" : t("enterValidEmail");
+    const nextPasswordError = submittedPassword.trim().length >= 8 ? "" : t("passwordTooShort");
     const nextTermsError = acceptedTerms ? "" : t("agreeTerms");
     const nextRobotError = robotConfirmed ? "" : t("confirmRobot");
 
@@ -54,18 +60,22 @@ export function RegisterForm() {
     const response = await fetch("/api/auth/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ emailAddress: emailAddress.trim(), password: passwordValue }),
+      body: JSON.stringify({ emailAddress: submittedEmailAddress, password: submittedPassword }),
     });
     if (response.status === 409) {
       setStatusMessage(t("accountExists"));
       return;
     }
-    if (!response.ok) {
+    if (response.status === 400) {
       setEmailError(t("enterValidEmail"));
       return;
     }
+    if (!response.ok) {
+      setStatusMessage(t("signInUnavailable"));
+      return;
+    }
 
-    saveLodgeSession({ emailAddress: emailAddress.trim() });
+    saveLodgeSession({ emailAddress: submittedEmailAddress });
     router.push("/portal");
   }
 
@@ -84,6 +94,7 @@ export function RegisterForm() {
         </label>
         <input
           id="register-email"
+          name="emailAddress"
           className="field-input"
           type="email"
           value={emailAddress}

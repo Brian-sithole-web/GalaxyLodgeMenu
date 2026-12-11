@@ -93,10 +93,11 @@ function mailboxAddress(fromValue: string): string | null {
 
 /** Command. Opens the mailbox, signs in over TLS, and hands over one letter. */
 async function deliverMessage(mailbox: MailboxSettings, message: OutboundMail): Promise<void> {
-  let socket: MailSocket = mailbox.implicitTls
+  let opened: OpenedMailSocket = mailbox.implicitTls
     ? await openTlsSocket(mailbox.host, mailbox.port)
     : await openPlainSocket(mailbox.host, mailbox.port);
-  let session = trackReplies(socket);
+  let socket = opened.socket;
+  let session = trackReplies(socket, opened.prelude);
 
   try {
     await expectCode(session, 220);
@@ -104,8 +105,9 @@ async function deliverMessage(mailbox: MailboxSettings, message: OutboundMail): 
     if (!mailbox.implicitTls) {
       await command(session, "STARTTLS", 220);
       session.stop();
-      socket = await upgradeToTls(socket, mailbox.host);
-      session = trackReplies(socket);
+      opened = await upgradeToTls(socket, mailbox.host);
+      socket = opened.socket;
+      session = trackReplies(socket, opened.prelude);
       await command(session, "EHLO galaxylodge", 250);
     }
 
@@ -122,12 +124,17 @@ async function deliverMessage(mailbox: MailboxSettings, message: OutboundMail): 
   }
 }
 
+type OpenedMailSocket = {
+  socket: MailSocket;
+  prelude: string;
+};
+
 /**
  * Helper. Remembers server replies that arrive before the next command asks for them.
- * The greeting often arrives the moment the connection opens.
+ * The greeting often arrives the moment the connection opens, so those bytes are passed in.
  */
-function trackReplies(socket: MailSocket): SmtpSession {
-  let buffer = "";
+function trackReplies(socket: MailSocket, prelude = ""): SmtpSession {
+  let buffer = prelude;
   let waiting: ((code: number) => void) | null = null;
 
   function onData(chunk: Buffer | string) {
@@ -238,9 +245,12 @@ async function writeLetter(session: SmtpSession, rawMessage: string): Promise<vo
 function buildMimeMessage(fromHeader: string, message: OutboundMail): string {
   const boundary = `galaxy-${randomBytes(12).toString("hex")}`;
   const subject = encodeHeader(message.subject.replace(/[\r\n]/g, " "));
+  const fromDomain = fromHeader.includes("@") ? fromHeader.slice(fromHeader.lastIndexOf("@") + 1).replace(/[>\s]/g, "") : "galaxylodge";
   const lines = [
     `From: ${fromHeader}`,
     `To: ${message.toAddress}`,
+    `Date: ${mailDate(new Date())}`,
+    `Message-ID: <${randomBytes(16).toString("hex")}@${fromDomain || "galaxylodge"}>`,
     `Subject: ${subject}`,
     "MIME-Version: 1.0",
     `Content-Type: multipart/alternative; boundary="${boundary}"`,
@@ -271,43 +281,62 @@ function encodeHeader(value: string): string {
   return `=?UTF-8?B?${Buffer.from(value, "utf8").toString("base64")}?=`;
 }
 
+/** Helper. The date mail servers expect on a letter. */
+function mailDate(now: Date): string {
+  const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const padded = (value: number) => String(value).padStart(2, "0");
+  return `${weekdays[now.getUTCDay()]}, ${padded(now.getUTCDate())} ${months[now.getUTCMonth()]} ${now.getUTCFullYear()} ${padded(now.getUTCHours())}:${padded(now.getUTCMinutes())}:${padded(now.getUTCSeconds())} +0000`;
+}
+
 /** Helper. Folds a base64 body the way mail servers expect, 76 characters a line. */
 function wrapBase64(value: string): string {
   return value.replace(/(.{76})/g, "$1\r\n").replace(/\r\n$/, "");
 }
 
 /** Helper. A plain connection used before STARTTLS on port 587. */
-function openPlainSocket(host: string, port: number): Promise<net.Socket> {
+function openPlainSocket(host: string, port: number): Promise<OpenedMailSocket> {
   return openSocket(net.connect({ host, port }), "connect");
 }
 
 /** Helper. A connection that is already encrypted, used for port 465. */
-function openTlsSocket(host: string, port: number): Promise<tls.TLSSocket> {
+function openTlsSocket(host: string, port: number): Promise<OpenedMailSocket> {
   return openSocket(tls.connect({ host, port, servername: host }), "secureConnect");
 }
 
 /** Helper. Turns the open connection into TLS before the password is sent. */
-function upgradeToTls(socket: net.Socket, host: string): Promise<tls.TLSSocket> {
+function upgradeToTls(socket: net.Socket, host: string): Promise<OpenedMailSocket> {
   return openSocket(tls.connect({ socket, servername: host }), "secureConnect");
 }
 
-/** Helper. Resolves when the socket is ready, or fails without keeping the server address in the error. */
-function openSocket<TSocket extends MailSocket>(socket: TSocket, readyEvent: "connect" | "secureConnect"): Promise<TSocket> {
+/**
+ * Helper. Resolves when the socket is ready.
+ * Bytes that arrive with the greeting are kept, so the first reply is not lost
+ * before the reader starts.
+ */
+function openSocket(socket: MailSocket, readyEvent: "connect" | "secureConnect"): Promise<OpenedMailSocket> {
   return new Promise((resolve, reject) => {
+    let prelude = "";
     const timer = setTimeout(() => {
       socket.destroy();
       reject(new Error("SMTP timed out"));
     }, commandTimeoutMs);
+    function keepEarlyBytes(chunk: Buffer | string) {
+      prelude += chunk.toString();
+    }
     function fail() {
       clearTimeout(timer);
+      socket.off("data", keepEarlyBytes);
       socket.destroy();
       reject(new Error("SMTP connection failed"));
     }
+    socket.on("data", keepEarlyBytes);
     socket.once("error", fail);
     socket.once(readyEvent, () => {
       clearTimeout(timer);
       socket.off("error", fail);
-      resolve(socket);
+      socket.off("data", keepEarlyBytes);
+      resolve({ socket, prelude });
     });
   });
 }

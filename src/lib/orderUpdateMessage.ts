@@ -1,4 +1,10 @@
-import { formatOrderTotal, type OrderProgress } from "@/lib/lodgeService";
+import {
+  formatOrderTotal,
+  type DiningKind,
+  type FoodOrder,
+  type OrderProgress,
+  type PaymentMethod,
+} from "@/lib/lodgeService";
 import type { MessageKey } from "@/lib/i18n/englishMessages";
 import { dictionaries } from "@/lib/i18n/translations";
 import type { LanguageCode } from "@/lib/i18n/languages";
@@ -7,6 +13,7 @@ import { orderUpdateTemplate } from "@/lib/orderUpdateTemplate";
 export type OrderUpdateLine = {
   itemName: string;
   quantity: number;
+  unitAmount?: number;
 };
 
 /**
@@ -22,7 +29,39 @@ export type OrderUpdateMailInput = {
   languageCode: LanguageCode;
   lines: OrderUpdateLine[];
   totalAmount: number;
+  taxAmount?: number;
+  tipAmount?: number;
+  discountAmount?: number;
+  paymentMethod?: PaymentMethod;
+  diningKind?: DiningKind;
 };
+
+/**
+ * Helper. The letter fields for one saved invoice.
+ * The guest-order route uses this so the customer letter matches the book,
+ * including quantities, prices, tax, tip, and where the order is collected.
+ */
+export function mailInputFromFoodOrder(foodOrder: FoodOrder, lodgeName: string): OrderUpdateMailInput {
+  return {
+    guestEmail: foodOrder.guestEmail.trim(),
+    invoiceId: foodOrder.invoiceId,
+    lodgeName: lodgeName.trim() || "Galaxy Lodge",
+    collectionPlace: foodOrder.deliveryLabel.trim(),
+    orderProgress: foodOrder.orderProgress,
+    languageCode: foodOrder.guestLanguage ?? "en",
+    lines: foodOrder.lines.map((line) => ({
+      itemName: line.itemName,
+      quantity: line.quantity,
+      unitAmount: line.unitAmount,
+    })),
+    totalAmount: foodOrder.totalAmount,
+    taxAmount: foodOrder.taxAmount ?? 0,
+    tipAmount: foodOrder.tipAmount ?? 0,
+    discountAmount: foodOrder.discountAmount ?? 0,
+    paymentMethod: foodOrder.paymentMethod,
+    diningKind: foodOrder.diningKind,
+  };
+}
 
 export type OrderUpdateMessage = {
   subject: string;
@@ -38,18 +77,17 @@ export type OrderUpdateMessage = {
 export function buildOrderUpdateMessage(input: OrderUpdateMailInput): OrderUpdateMessage {
   const dictionary = dictionaries[input.languageCode];
   const stageTemplate = orderUpdateTemplate(input.orderProgress);
+  const place =
+    input.collectionPlace.trim() ||
+    (input.diningKind === "dineIn" ? dictionary.noTableChoice : dictionary.takeaway);
   const values: Record<string, string> = {
     lodge: input.lodgeName,
     invoice: input.invoiceId,
-    place: input.collectionPlace || dictionary.noTableChoice,
+    place,
     email: input.guestEmail,
   };
 
-  const subject =
-    input.orderProgress === "received"
-      ? fillTemplate(dictionary.orderUpdatesThanksSubject, values)
-      : fillTemplate(dictionary[stageTemplate.subjectKey], values);
-
+  const subject = fillTemplate(dictionary[stageTemplate.subjectKey], values);
   const paragraphs =
     input.orderProgress === "received"
       ? [
@@ -58,7 +96,8 @@ export function buildOrderUpdateMessage(input: OrderUpdateMailInput): OrderUpdat
         ]
       : [fillTemplate(dictionary[stageTemplate.bodyKey], values)];
 
-  const dishLines = input.lines.map((line) => `${line.quantity} × ${line.itemName}`);
+  const dishLines = input.lines.map((line) => formatDishLine(line));
+  const moneyLines = formatMoneyLines(input, dictionary);
   const stageLine = `${dictionary[input.orderProgress as MessageKey]} · ${formatOrderTotal(input.totalAmount)}`;
   const text = [
     dictionary.orderUpdatesSignOff,
@@ -67,6 +106,7 @@ export function buildOrderUpdateMessage(input: OrderUpdateMailInput): OrderUpdat
     "",
     ...paragraphs,
     ...(dishLines.length > 0 ? ["", ...dishLines] : []),
+    ...(moneyLines.length > 0 ? ["", ...moneyLines] : []),
     "",
     stageLine,
   ].join("\n");
@@ -74,8 +114,57 @@ export function buildOrderUpdateMessage(input: OrderUpdateMailInput): OrderUpdat
   return {
     subject,
     text,
-    html: renderMessageHtml(input.languageCode, dictionary.orderUpdatesSignOff, subject, paragraphs, dishLines, stageLine),
+    html: renderMessageHtml(
+      input.languageCode,
+      dictionary.orderUpdatesSignOff,
+      subject,
+      paragraphs,
+      dishLines,
+      moneyLines,
+      stageLine,
+    ),
   };
+}
+
+/** Helper. One dish on the receipt, with its line amount when the price was saved. */
+function formatDishLine(line: OrderUpdateLine): string {
+  if (typeof line.unitAmount !== "number") {
+    return `${line.quantity} × ${line.itemName}`;
+  }
+  return `${line.quantity} × ${line.itemName} — ${formatOrderTotal(roundMoney(line.quantity * line.unitAmount))}`;
+}
+
+/** Helper. Tax, tip, discount, and how the guest is paying. The total stays on the stage line. */
+function formatMoneyLines(
+  input: OrderUpdateMailInput,
+  dictionary: (typeof dictionaries)[OrderUpdateMailInput["languageCode"]],
+): string[] {
+  const lines: string[] = [];
+  const pricedLines = input.lines.filter((line) => typeof line.unitAmount === "number");
+  if (pricedLines.length === input.lines.length && pricedLines.length > 0) {
+    const subtotal = roundMoney(
+      pricedLines.reduce((total, line) => total + line.quantity * (line.unitAmount ?? 0), 0),
+    );
+    lines.push(`${dictionary.accountingSubtotal} · ${formatOrderTotal(subtotal)}`);
+  }
+  if (typeof input.discountAmount === "number" && input.discountAmount > 0) {
+    lines.push(`${dictionary.accountingDiscounts} · ${formatOrderTotal(input.discountAmount)}`);
+  }
+  if (typeof input.taxAmount === "number" && input.taxAmount > 0) {
+    lines.push(`${dictionary.totalTax} · ${formatOrderTotal(input.taxAmount)}`);
+  }
+  if (typeof input.tipAmount === "number" && input.tipAmount > 0) {
+    lines.push(`${dictionary.totalTip} · ${formatOrderTotal(input.tipAmount)}`);
+  }
+  if (input.paymentMethod === "cash" || input.paymentMethod === "card") {
+    lines.push(dictionary[input.paymentMethod]);
+  }
+  return lines;
+}
+
+/** Helper. Money on a receipt is kept to cents. */
+function roundMoney(amount: number): number {
+  return Math.round(amount * 100) / 100;
 }
 
 /** Helper. Replaces {lodge}, {invoice}, {place}, and {email} in one stored sentence. */
@@ -93,6 +182,7 @@ function renderMessageHtml(
   subject: string,
   paragraphs: string[],
   dishLines: string[],
+  moneyLines: string[],
   stageLine: string,
 ): string {
   const direction = languageCode === "ar" ? "rtl" : "ltr";
@@ -101,6 +191,7 @@ function renderMessageHtml(
     dishLines.length === 0
       ? ""
       : `<ul>${dishLines.map((dishLine) => `<li>${escapeHtml(dishLine)}</li>`).join("")}</ul>`;
+  const moneyHtml = moneyLines.map((moneyLine) => `<p>${escapeHtml(moneyLine)}</p>`).join("");
 
   return [
     `<!doctype html><html lang="${languageCode}" dir="${direction}"><body>`,
@@ -108,6 +199,7 @@ function renderMessageHtml(
     `<h1>${escapeHtml(subject)}</h1>`,
     paragraphHtml,
     dishesHtml,
+    moneyHtml,
     `<p><strong>${escapeHtml(stageLine)}</strong></p>`,
     "</body></html>",
   ].join("");

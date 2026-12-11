@@ -15,7 +15,7 @@ import {
   type PaymentMethod,
 } from "@/lib/lodgeService";
 import { orderUpdateTemplate } from "@/lib/orderUpdateTemplate";
-import { orderMailMessageKey, requestOrderUpdateMail, type OrderMailNotice } from "@/lib/requestOrderUpdateMail";
+import { orderMailMessageKey, type OrderMailNotice } from "@/lib/requestOrderUpdateMail";
 import { rememberGuestBookEmail } from "@/lib/lodgeSync";
 import { formatMenuPrice, type MenuCatalog, type MenuItem } from "@/lib/menuCatalog";
 import { useMenuCatalog } from "@/components/menus/useMenuCatalog";
@@ -234,21 +234,14 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
     const body = (await response.json()) as {
       order?: { invoiceId: string; guestEmail: string };
       lodge?: NonNullable<typeof lodgeService>;
+      mail?: Exclude<OrderMailNotice, "skipped">;
     };
     rememberGuestBookEmail(trimmedEmail);
     if (body.lodge) {
       replaceLodgeService(body.lodge);
     }
-    const placedOrder = body.lodge?.orders[0];
-    if (placedOrder) {
-      setOrderMailAddress(placedOrder.guestEmail);
-      setOrderMailNotice("");
-      void requestOrderUpdateMail(placedOrder, body.lodge?.lodgeName || "Galaxy Lodge").then((notice) => {
-        if (notice !== "skipped") {
-          setOrderMailNotice(notice);
-        }
-      });
-    }
+    setOrderMailAddress(trimmedEmail);
+    setOrderMailNotice(body.mail === "sent" || body.mail === "not_connected" || body.mail === "failed" ? body.mail : "failed");
     setCartLines([]);
     setFormError("");
     setGuestEmail("");
@@ -421,7 +414,8 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
             <ul className="order-update-list">
               {guestOrders.map((foodOrder) => {
                 const template = orderUpdateTemplate(foodOrder.orderProgress);
-                const collectionPlace = foodOrder.deliveryLabel || t("noTableChoice");
+                const collectionPlace =
+                  foodOrder.deliveryLabel || (foodOrder.diningKind === "dineIn" ? t("noTableChoice") : t("takeaway"));
                 const lodgeName = lodgeService?.lodgeName || t("orderUpdatesSignOff");
                 return (
                   <Fragment key={foodOrder.id}>
@@ -437,7 +431,13 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
                   </li>
                   <li className="order-update-card">
                     <p className="order-update-kicker">{t("orderUpdatesSignOff")}</p>
-                    <h3>{t(template.subjectKey)}</h3>
+                    <h3>
+                      {t(template.subjectKey, {
+                        lodge: lodgeName,
+                        invoice: foodOrder.invoiceId,
+                        place: collectionPlace,
+                      })}
+                    </h3>
                     <p>
                       {t(template.bodyKey, {
                         lodge: lodgeName,
@@ -450,6 +450,9 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
                         {foodOrder.lines.map((line) => (
                           <li key={`${foodOrder.id}-${line.itemId}`}>
                             {line.quantity} × {line.itemName}
+                            {Number.isFinite(line.unitAmount)
+                              ? ` — ${formatOrderTotal(line.quantity * line.unitAmount)}`
+                              : ""}
                           </li>
                         ))}
                       </ul>

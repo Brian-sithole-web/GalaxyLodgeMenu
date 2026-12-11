@@ -3,7 +3,7 @@ import { isValidEmailAddress } from "@/lib/emailAddress";
 import { isLanguageCode, type LanguageCode } from "@/lib/i18n/languages";
 import { sendOutboundMail } from "@/lib/orderMailTransport";
 import { buildOrderUpdateMessage, type OrderUpdateLine, type OrderUpdateMailInput } from "@/lib/orderUpdateMessage";
-import type { OrderProgress } from "@/lib/lodgeService";
+import type { DiningKind, OrderProgress, PaymentMethod } from "@/lib/lodgeService";
 
 const orderProgressValues: OrderProgress[] = ["received", "preparing", "completed"];
 const invoicePattern = /^INVOICE-\d{6}-\d{1,6}$/;
@@ -97,6 +97,11 @@ function readOrderUpdate(value: unknown): OrderUpdateMailInput | null {
   const orderProgress = record.orderProgress;
   const lines = readLines(record.lines);
   const totalAmount = typeof record.totalAmount === "number" ? record.totalAmount : Number.NaN;
+  const taxAmount = readOptionalMoney(record.taxAmount);
+  const tipAmount = readOptionalMoney(record.tipAmount);
+  const discountAmount = readOptionalMoney(record.discountAmount);
+  const paymentMethod = readPaymentMethod(record.paymentMethod);
+  const diningKind = readDiningKind(record.diningKind);
 
   if (!guestEmail || !isValidEmailAddress(guestEmail)) {
     return null;
@@ -119,6 +124,9 @@ function readOrderUpdate(value: unknown): OrderUpdateMailInput | null {
   if (!Number.isFinite(totalAmount) || totalAmount < 0 || totalAmount > 1_000_000) {
     return null;
   }
+  if (taxAmount === null || tipAmount === null || discountAmount === null || paymentMethod === null || diningKind === null) {
+    return null;
+  }
 
   return {
     guestEmail,
@@ -129,6 +137,11 @@ function readOrderUpdate(value: unknown): OrderUpdateMailInput | null {
     languageCode: languageCode as LanguageCode,
     lines,
     totalAmount: Math.round(totalAmount * 100) / 100,
+    taxAmount,
+    tipAmount,
+    discountAmount,
+    paymentMethod,
+    diningKind,
   };
 }
 
@@ -146,10 +159,18 @@ function readLines(value: unknown): OrderUpdateLine[] | null {
     const record = entry as Record<string, unknown>;
     const itemName = plainText(record.itemName, 80);
     const quantity = record.quantity;
+    const unitAmount = readOptionalMoney(record.unitAmount);
     if (!itemName || !Number.isInteger(quantity) || Number(quantity) < 1 || Number(quantity) > 20) {
       return null;
     }
-    lines.push({ itemName, quantity: Number(quantity) });
+    if (unitAmount === null || (unitAmount !== undefined && unitAmount > 100_000)) {
+      return null;
+    }
+    lines.push({
+      itemName,
+      quantity: Number(quantity),
+      ...(unitAmount !== undefined ? { unitAmount } : {}),
+    });
   }
   return lines;
 }
@@ -164,6 +185,39 @@ function plainText(value: unknown, maxLength: number): string | null {
     return null;
   }
   return cleaned;
+}
+
+/** Helper. An optional amount. Missing is allowed. A broken amount rejects the letter. */
+function readOptionalMoney(value: unknown): number | undefined | null {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0 || value > 1_000_000) {
+    return null;
+  }
+  return Math.round(value * 100) / 100;
+}
+
+/** Helper. Cash or card, when the invoice recorded how the guest is paying. */
+function readPaymentMethod(value: unknown): PaymentMethod | undefined | null {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value === "cash" || value === "card") {
+    return value;
+  }
+  return null;
+}
+
+/** Helper. Dine-in or takeaway, so an order with no table name still names a collection place. */
+function readDiningKind(value: unknown): DiningKind | undefined | null {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value === "dineIn" || value === "takeaway") {
+    return value;
+  }
+  return null;
 }
 
 /** Helper. The three kitchen stages this letter is allowed to announce. */
