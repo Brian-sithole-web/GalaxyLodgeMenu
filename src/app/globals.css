@@ -4113,6 +4113,22 @@ html.lang-ar body {
   color: var(--danger);
 }
 
+.guest-clear-cart {
+  min-height: 44px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #1f2937;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.guest-clear-cart:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
 .guest-place {
   min-height: 44px;
   border: 0;

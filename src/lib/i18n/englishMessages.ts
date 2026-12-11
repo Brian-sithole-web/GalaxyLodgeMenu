@@ -64,6 +64,7 @@ export const englishMessages = {
   cartEmpty: "Your cart is empty.",
   orderPlaceFailed: "The order could not be placed. Try again.",
   placeOrder: "Place order",
+  clearCart: "Clear cart",
   cartTotal: "Total",
   orderPlaced: "Order placed",
   noTableChoice: "No table",

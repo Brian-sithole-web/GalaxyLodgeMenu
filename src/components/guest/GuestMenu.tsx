@@ -204,6 +204,13 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
     });
   }
 
+  /** Event handler. Empties this scan's cart and clears the message left by the last attempt. */
+  function clearCart() {
+    setCartLines([]);
+    setFormError("");
+    setPlacedInvoiceId("");
+  }
+
   /** Event handler. Places this scan's order on the shared book, then asks the guest to press Yes. */
   async function handlePlaceOrder() {
     if (!lodgeService || cartLines.length === 0) {
@@ -662,6 +669,9 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
               </strong>
             </p>
             {formError ? <p className="guest-error">{formError}</p> : null}
+            <button type="button" className="guest-clear-cart" disabled={cartLines.length === 0} onClick={clearCart}>
+              {t("clearCart")}
+            </button>
             <button type="button" className="guest-place" disabled={cartLines.length === 0} onClick={handlePlaceOrder}>
               {t("placeOrder")}
             </button>
