@@ -20,12 +20,16 @@ export type OrderUpdateLine = {
  * The fields the mail route accepts after it has checked them.
  * The guest address is the one stored on the invoice, not a separate contact.
  */
+export type OrderLetterKind = OrderProgress | "successful";
+
 export type OrderUpdateMailInput = {
   guestEmail: string;
   invoiceId: string;
   lodgeName: string;
   collectionPlace: string;
   orderProgress: OrderProgress;
+  /** successful is the payment letter. A stage letter uses orderProgress. */
+  letterKind?: OrderLetterKind;
   languageCode: LanguageCode;
   lines: OrderUpdateLine[];
   totalAmount: number;
@@ -76,6 +80,7 @@ export type OrderUpdateMessage = {
  */
 export function buildOrderUpdateMessage(input: OrderUpdateMailInput): OrderUpdateMessage {
   const dictionary = dictionaries[input.languageCode];
+  const letterKind = input.letterKind ?? input.orderProgress;
   const stageTemplate = orderUpdateTemplate(input.orderProgress);
   const place =
     input.collectionPlace.trim() ||
@@ -87,18 +92,26 @@ export function buildOrderUpdateMessage(input: OrderUpdateMailInput): OrderUpdat
     email: input.guestEmail,
   };
 
-  const subject = fillTemplate(dictionary[stageTemplate.subjectKey], values);
+  const subject =
+    letterKind === "successful"
+      ? fillTemplate(dictionary.orderUpdatesSuccessfulSubject, values)
+      : fillTemplate(dictionary[stageTemplate.subjectKey], values);
   const paragraphs =
-    input.orderProgress === "received"
-      ? [
-          fillTemplate(dictionary.orderUpdatesThanksBody, values),
-          fillTemplate(dictionary.orderUpdatesReceivedBody, values),
-        ]
-      : [fillTemplate(dictionary[stageTemplate.bodyKey], values)];
+    letterKind === "successful"
+      ? [fillTemplate(dictionary.orderUpdatesSuccessfulBody, values)]
+      : input.orderProgress === "received"
+        ? [
+            fillTemplate(dictionary.orderUpdatesThanksBody, values),
+            fillTemplate(dictionary.orderUpdatesReceivedBody, values),
+          ]
+        : [fillTemplate(dictionary[stageTemplate.bodyKey], values)];
 
   const dishLines = input.lines.map((line) => formatDishLine(line));
   const moneyLines = formatMoneyLines(input, dictionary);
-  const stageLine = `${dictionary[input.orderProgress as MessageKey]} · ${formatOrderTotal(input.totalAmount)}`;
+  const stageLine =
+    letterKind === "successful"
+      ? `${dictionary.paid} · ${formatOrderTotal(input.totalAmount)}`
+      : `${dictionary[input.orderProgress as MessageKey]} · ${formatOrderTotal(input.totalAmount)}`;
   const text = [
     dictionary.orderUpdatesSignOff,
     "",

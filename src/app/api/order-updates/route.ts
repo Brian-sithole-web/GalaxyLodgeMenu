@@ -2,13 +2,15 @@ import { NextResponse } from "next/server";
 import { isValidEmailAddress } from "@/lib/emailAddress";
 import { isLanguageCode, type LanguageCode } from "@/lib/i18n/languages";
 import { sendOutboundMail } from "@/lib/orderMailTransport";
-import { buildOrderUpdateMessage, type OrderUpdateLine, type OrderUpdateMailInput } from "@/lib/orderUpdateMessage";
+import { buildOrderUpdateMessage, type OrderLetterKind, type OrderUpdateLine, type OrderUpdateMailInput } from "@/lib/orderUpdateMessage";
 import type { DiningKind, OrderProgress, PaymentMethod } from "@/lib/lodgeService";
+import { readStaffEmail } from "@/lib/server/staffSession";
+import { readLodgeBook } from "@/lib/server/lodgeBook";
 
 const orderProgressValues: OrderProgress[] = ["received", "preparing", "completed"];
 const invoicePattern = /^INVOICE-\d{6}-\d{1,6}$/;
 const maxBodyCharacters = 8000;
-const maxSendsPerMinute = 8;
+const maxSendsPerMinute = 16;
 const recentSends = new Map<string, number[]>();
 
 /**
@@ -18,6 +20,11 @@ const recentSends = new Map<string, number[]>();
  * the message before it uses the mailbox. It does not look up a user row.
  */
 export async function POST(request: Request) {
+  const staffEmail = await readStaffEmail();
+  if (!staffEmail) {
+    return NextResponse.json({ sent: false, reason: "rejected" }, { status: 401 });
+  }
+
   if (!allowSend(clientAddress(request))) {
     return NextResponse.json({ sent: false, reason: "failed" }, { status: 429 });
   }
@@ -39,9 +46,17 @@ export async function POST(request: Request) {
     return NextResponse.json({ sent: false, reason: "rejected" }, { status: 400 });
   }
 
-  const message = buildOrderUpdateMessage(mailInput);
+  const book = await readLodgeBook();
+  const storedOrder = book.lodge.orders.find((foodOrder) => foodOrder.invoiceId === mailInput.invoiceId && !foodOrder.deleted);
+  const guestEmail = storedOrder?.guestEmail.trim() || mailInput.guestEmail;
+  if (!isValidEmailAddress(guestEmail)) {
+    return NextResponse.json({ sent: false, reason: "rejected" }, { status: 400 });
+  }
+  const addressedMail = { ...mailInput, guestEmail };
+
+  const message = buildOrderUpdateMessage(addressedMail);
   const result = await sendOutboundMail({
-    toAddress: mailInput.guestEmail,
+    toAddress: addressedMail.guestEmail,
     subject: message.subject,
     text: message.text,
     html: message.html,
@@ -95,6 +110,7 @@ function readOrderUpdate(value: unknown): OrderUpdateMailInput | null {
   const collectionPlace = plainText(record.collectionPlace, 80);
   const languageCode = typeof record.languageCode === "string" ? record.languageCode : "";
   const orderProgress = record.orderProgress;
+  const letterKind = readLetterKind(record.letterKind, orderProgress);
   const lines = readLines(record.lines);
   const totalAmount = typeof record.totalAmount === "number" ? record.totalAmount : Number.NaN;
   const taxAmount = readOptionalMoney(record.taxAmount);
@@ -118,7 +134,7 @@ function readOrderUpdate(value: unknown): OrderUpdateMailInput | null {
   if (!isLanguageCode(languageCode)) {
     return null;
   }
-  if (!isOrderProgress(orderProgress) || !lines) {
+  if (!isOrderProgress(orderProgress) || !letterKind || !lines) {
     return null;
   }
   if (!Number.isFinite(totalAmount) || totalAmount < 0 || totalAmount > 1_000_000) {
@@ -134,6 +150,7 @@ function readOrderUpdate(value: unknown): OrderUpdateMailInput | null {
     lodgeName,
     collectionPlace,
     orderProgress,
+    letterKind,
     languageCode: languageCode as LanguageCode,
     lines,
     totalAmount: Math.round(totalAmount * 100) / 100,
@@ -223,4 +240,15 @@ function readDiningKind(value: unknown): DiningKind | undefined | null {
 /** Helper. The three kitchen stages this letter is allowed to announce. */
 function isOrderProgress(value: unknown): value is OrderProgress {
   return typeof value === "string" && orderProgressValues.some((orderProgress) => orderProgress === value);
+}
+
+/** Helper. A payment letter, or the kitchen stage already stored on the invoice. */
+function readLetterKind(value: unknown, orderProgress: unknown): OrderLetterKind | null {
+  if (value === undefined) {
+    return isOrderProgress(orderProgress) ? orderProgress : null;
+  }
+  if (value === "successful" || isOrderProgress(value)) {
+    return value;
+  }
+  return null;
 }

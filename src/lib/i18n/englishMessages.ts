@@ -343,6 +343,9 @@ export const englishMessages = {
   dateRange: "Date range",
   dateRangeStart: "Start date",
   dateRangeEnd: "End date",
+  orderUpdatesSuccessfulSubject: "Your order {invoice} was successful",
+  orderUpdatesSuccessfulBody:
+    "Payment for {invoice} at {lodge} was successful. The next emails will say when the kitchen has received the order, when it is being prepared, and when it is completed.",
   orderUpdatesThanksSubject: "Thank you for ordering from Galaxy Lodge",
   orderUpdatesThanksBody:
     "Thank you for ordering from {lodge}. We have {invoice}, and the next update will follow as the kitchen moves it along.",

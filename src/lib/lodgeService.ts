@@ -872,7 +872,7 @@ export function createSeedService(): LodgeService {
     {
       id: "order-250122-300",
       invoiceId: "INVOICE-250122-0",
-      guestEmail: "",
+      guestEmail: "guest@example.com",
       paymentMethod: "cash",
       totalAmount: 300,
       orderedOn: "2025-01-22",

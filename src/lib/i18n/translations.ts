@@ -52,6 +52,9 @@ const spanish: Dictionary = {
   orderUpdatesYes: "Sí",
   orderUpdatesNo: "No",
   orderUpdatesEmpty: "Todavía no hay pedidos con este correo. Haz un pedido con el mismo correo y cada etapa aparecerá aquí.",
+  orderUpdatesSuccessfulSubject: "Tu pedido {invoice} se ha realizado correctamente",
+  orderUpdatesSuccessfulBody:
+    "El pago de {invoice} en {lodge} se ha realizado correctamente. Los siguientes correos dirán cuándo la cocina ha recibido el pedido, cuándo se está preparando y cuándo está completado.",
   orderUpdatesReceivedSubject: "Hemos recibido tu pedido {invoice}",
   orderUpdatesReceivedBody:
     "{lodge} ha recibido {invoice}. La cocina lo tiene y empezará a prepararlo enseguida. Te escribiremos cuando empiece la preparación y de nuevo cuando esté listo en {place}.",
@@ -439,6 +442,9 @@ const french: Dictionary = {
   orderUpdatesYes: "Oui",
   orderUpdatesNo: "Non",
   orderUpdatesEmpty: "Aucune commande pour cet e-mail. Passez une commande avec le même e-mail et chaque étape apparaîtra ici.",
+  orderUpdatesSuccessfulSubject: "Votre commande {invoice} a réussi",
+  orderUpdatesSuccessfulBody:
+    "Le paiement de {invoice} chez {lodge} a réussi. Les prochains e-mails diront quand la cuisine a reçu la commande, quand elle est en préparation et quand elle est terminée.",
   orderUpdatesReceivedSubject: "Nous avons reçu votre commande {invoice}",
   orderUpdatesReceivedBody:
     "{lodge} a reçu {invoice}. La cuisine l'a et va commencer à la préparer. Nous vous écrirons quand la préparation commencera, puis quand elle sera prête à {place}.",
@@ -826,6 +832,9 @@ const german: Dictionary = {
   orderUpdatesYes: "Ja",
   orderUpdatesNo: "Nein",
   orderUpdatesEmpty: "Für diese E-Mail gibt es noch keine Bestellung. Bestellen Sie mit derselben E-Mail, dann erscheint hier jede Stufe.",
+  orderUpdatesSuccessfulSubject: "Ihre Bestellung {invoice} war erfolgreich",
+  orderUpdatesSuccessfulBody:
+    "Die Zahlung für {invoice} bei {lodge} war erfolgreich. Die nächsten E-Mails sagen, wann die Küche die Bestellung erhalten hat, wann sie zubereitet wird und wann sie abgeschlossen ist.",
   orderUpdatesReceivedSubject: "Wir haben Ihre Bestellung {invoice} erhalten",
   orderUpdatesReceivedBody:
     "{lodge} hat {invoice} erhalten. Die Küche hat sie und beginnt in Kürze mit der Zubereitung. Wir schreiben Ihnen, wenn die Zubereitung beginnt, und noch einmal, wenn sie bei {place} bereit ist.",
@@ -1213,6 +1222,9 @@ const italian: Dictionary = {
   orderUpdatesYes: "Sì",
   orderUpdatesNo: "No",
   orderUpdatesEmpty: "Nessun ordine per questa email. Fai un ordine con la stessa email e ogni fase comparirà qui.",
+  orderUpdatesSuccessfulSubject: "Il tuo ordine {invoice} è andato a buon fine",
+  orderUpdatesSuccessfulBody:
+    "Il pagamento di {invoice} presso {lodge} è andato a buon fine. Le prossime email diranno quando la cucina ha ricevuto l'ordine, quando è in preparazione e quando è completato.",
   orderUpdatesReceivedSubject: "Abbiamo ricevuto il tuo ordine {invoice}",
   orderUpdatesReceivedBody:
     "{lodge} ha ricevuto {invoice}. La cucina lo ha e inizierà a prepararlo a breve. Ti scriveremo quando inizia la preparazione e di nuovo quando è pronto presso {place}.",
@@ -1600,6 +1612,9 @@ const dutch: Dictionary = {
   orderUpdatesYes: "Ja",
   orderUpdatesNo: "Nee",
   orderUpdatesEmpty: "Nog geen bestellingen voor dit e-mailadres. Plaats een bestelling met hetzelfde adres en elke fase verschijnt hier.",
+  orderUpdatesSuccessfulSubject: "Je bestelling {invoice} is gelukt",
+  orderUpdatesSuccessfulBody:
+    "De betaling voor {invoice} bij {lodge} is gelukt. De volgende e-mails zeggen wanneer de keuken de bestelling heeft ontvangen, wanneer die wordt bereid en wanneer die klaar is.",
   orderUpdatesReceivedSubject: "We hebben je bestelling {invoice} ontvangen",
   orderUpdatesReceivedBody:
     "{lodge} heeft {invoice} ontvangen. De keuken heeft hem en begint hem zo te bereiden. We mailen je wanneer de bereiding start en opnieuw wanneer hij klaar is bij {place}.",
@@ -1987,6 +2002,9 @@ const portuguese: Dictionary = {
   orderUpdatesYes: "Sim",
   orderUpdatesNo: "Não",
   orderUpdatesEmpty: "Ainda não há pedidos para este e-mail. Faça um pedido com o mesmo e-mail e cada etapa aparece aqui.",
+  orderUpdatesSuccessfulSubject: "O seu pedido {invoice} foi bem-sucedido",
+  orderUpdatesSuccessfulBody:
+    "O pagamento de {invoice} em {lodge} foi bem-sucedido. Os próximos emails dirão quando a cozinha recebeu o pedido, quando está a ser preparado e quando está concluído.",
   orderUpdatesReceivedSubject: "Recebemos o seu pedido {invoice}",
   orderUpdatesReceivedBody:
     "{lodge} recebeu {invoice}. A cozinha já o tem e vai começar a prepará-lo em breve. Enviaremos um e-mail quando a preparação começar e outro quando estiver pronto em {place}.",
@@ -2374,6 +2392,9 @@ const arabic: Dictionary = {
   orderUpdatesYes: "نعم",
   orderUpdatesNo: "لا",
   orderUpdatesEmpty: "لا توجد طلبات لهذا البريد بعد. قدّم طلباً بالبريد نفسه وستظهر كل مرحلة هنا.",
+  orderUpdatesSuccessfulSubject: "تم طلبك {invoice} بنجاح",
+  orderUpdatesSuccessfulBody:
+    "نجح دفع {invoice} لدى {lodge}. ستوضح الرسائل التالية متى استلم المطبخ الطلب، ومتى يُحضَّر، ومتى يكتمل.",
   orderUpdatesReceivedSubject: "استلمنا طلبك {invoice}",
   orderUpdatesReceivedBody:
     "استلم {lodge} الطلب {invoice}. المطبخ لديه وسيبدأ تحضيره قريباً. سنراسلك عند بدء التحضير ومرة أخرى عندما يصبح جاهزاً في {place}.",

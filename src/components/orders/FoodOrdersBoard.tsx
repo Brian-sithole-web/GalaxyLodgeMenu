@@ -233,6 +233,12 @@ export function FoodOrdersBoard() {
         patch.orderProgress &&
         patch.orderProgress !== currentOrder.orderProgress,
     );
+    const paidNow = Boolean(
+      currentOrder &&
+        !currentOrder.deleted &&
+        patch.paidStatus === "paid" &&
+        currentOrder.paidStatus !== "paid",
+    );
     const nextService = patchFoodOrder(lodgeService, orderId, {
       ...(patch.paymentMethod ? { paymentMethod: patch.paymentMethod } : {}),
       ...(patch.paidStatus ? { paidStatus: patch.paidStatus } : {}),
@@ -241,7 +247,7 @@ export function FoodOrdersBoard() {
       ...(patch.totalAmount !== undefined ? { totalAmount: patch.totalAmount } : {}),
     });
     saveLodgeService(nextService);
-    if (!progressChanged) {
+    if (!progressChanged && !paidNow) {
       return;
     }
     const updatedOrder = nextService.orders.find((foodOrder) => foodOrder.id === orderId);
@@ -250,7 +256,7 @@ export function FoodOrdersBoard() {
     }
     setOrderMailAddress(updatedOrder.guestEmail.trim());
     setOrderMailNotice("");
-    void requestOrderUpdateMail(updatedOrder, nextService.lodgeName).then((notice) => {
+    void sendOrderLetters(updatedOrder, nextService.lodgeName, paidNow, progressChanged).then((notice) => {
       if (notice !== "skipped") {
         setOrderMailNotice(notice);
       }
@@ -454,9 +460,7 @@ export function FoodOrdersBoard() {
                   <tr key={foodOrder.id}>
                     <td>
                       <span className="invoice-id">{foodOrder.invoiceId}</span>
-                      {foodOrder.guestEmail ? (
-                        <span className="invoice-email">{foodOrder.guestEmail}</span>
-                      ) : null}
+                      <span className="invoice-email">{foodOrder.guestEmail}</span>
                     </td>
                     <td>
                       <span className="payment-pill">{t(paymentMethodKeys[foodOrder.paymentMethod])}</span>
@@ -683,6 +687,37 @@ export function FoodOrdersBoard() {
       <NeedHelpButton />
     </div>
   );
+}
+
+/**
+ * Command. Mails the ordering address.
+ * A change to Paid sends Order successful, then the received letter.
+ * A later stage change sends preparing or completed to that same address.
+ */
+async function sendOrderLetters(
+  foodOrder: FoodOrder,
+  lodgeName: string,
+  paidNow: boolean,
+  progressChanged: boolean,
+): Promise<OrderMailNotice> {
+  if (paidNow) {
+    const successfulNotice = await requestOrderUpdateMail(foodOrder, lodgeName, "successful");
+    const receivedNotice = await requestOrderUpdateMail({ ...foodOrder, orderProgress: "received" }, lodgeName, "received");
+    if (successfulNotice === "skipped" && receivedNotice === "skipped") {
+      return "skipped";
+    }
+    if (successfulNotice === "not_connected" || receivedNotice === "not_connected") {
+      return "not_connected";
+    }
+    if (successfulNotice === "failed" || receivedNotice === "failed") {
+      return "failed";
+    }
+    return "sent";
+  }
+  if (!progressChanged) {
+    return "skipped";
+  }
+  return requestOrderUpdateMail(foodOrder, lodgeName, foodOrder.orderProgress);
 }
 
 /**

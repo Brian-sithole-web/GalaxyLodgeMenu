@@ -52,15 +52,40 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "The order could not be placed." }, { status: 400 });
   }
 
-  const mailInput = mailInputFromFoodOrder(placed.order, placed.lodge.lodgeName || "Galaxy Lodge");
+  const lodgeName = placed.lodge.lodgeName || "Galaxy Lodge";
+  const mailInput = mailInputFromFoodOrder(placed.order, lodgeName);
+  const mail =
+    placed.order.paidStatus === "paid"
+      ? await sendPaymentLetters(mailInput)
+      : await sendOneLetter({ ...mailInput, letterKind: "received" });
+  return NextResponse.json({ ...placed, mail });
+}
+
+/** Helper. Sends one letter and returns the mailbox result. */
+async function sendOneLetter(mailInput: ReturnType<typeof mailInputFromFoodOrder> & { letterKind?: "successful" | "received" }) {
   const message = buildOrderUpdateMessage(mailInput);
-  const mail = await sendOutboundMail({
+  return sendOutboundMail({
     toAddress: mailInput.guestEmail,
     subject: message.subject,
     text: message.text,
     html: message.html,
   });
-  return NextResponse.json({ ...placed, mail });
+}
+
+/**
+ * Helper. When the placed order is already paid, the guest gets Order successful,
+ * then the received letter at the email stored on that invoice.
+ */
+async function sendPaymentLetters(mailInput: ReturnType<typeof mailInputFromFoodOrder>) {
+  const successfulMail = await sendOneLetter({ ...mailInput, letterKind: "successful" });
+  const receivedMail = await sendOneLetter({ ...mailInput, letterKind: "received" });
+  if (successfulMail === "sent" && receivedMail === "sent") {
+    return "sent";
+  }
+  if (successfulMail === "not_connected" || receivedMail === "not_connected") {
+    return "not_connected";
+  }
+  return "failed";
 }
 
 function readLines(value: unknown): OrderLine[] | null {

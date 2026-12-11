@@ -1,6 +1,7 @@
 import { isValidEmailAddress } from "@/lib/emailAddress";
 import type { MessageKey } from "@/lib/i18n/englishMessages";
 import type { FoodOrder } from "@/lib/lodgeService";
+import type { OrderLetterKind } from "@/lib/orderUpdateMessage";
 
 export type OrderMailNotice = "sent" | "not_connected" | "failed" | "skipped";
 
@@ -9,7 +10,11 @@ export type OrderMailNotice = "sent" | "not_connected" | "failed" | "skipped";
  * Asks the server to mail the current stage to the email stored on this invoice.
  * The order stays saved even when the mailbox cannot accept the letter.
  */
-export async function requestOrderUpdateMail(foodOrder: FoodOrder, lodgeName: string): Promise<OrderMailNotice> {
+export async function requestOrderUpdateMail(
+  foodOrder: FoodOrder,
+  lodgeName: string,
+  letterKind: OrderLetterKind = foodOrder.orderProgress,
+): Promise<OrderMailNotice> {
   const guestEmail = foodOrder.guestEmail.trim();
   if (foodOrder.deleted || !isValidEmailAddress(guestEmail)) {
     return "skipped";
@@ -25,6 +30,7 @@ export async function requestOrderUpdateMail(foodOrder: FoodOrder, lodgeName: st
         lodgeName: lodgeName.trim() || "Galaxy Lodge",
         collectionPlace: foodOrder.deliveryLabel,
         orderProgress: foodOrder.orderProgress,
+        letterKind,
         languageCode: foodOrder.guestLanguage ?? "en",
         lines: foodOrder.lines.map((line) => ({
           itemName: line.itemName,
