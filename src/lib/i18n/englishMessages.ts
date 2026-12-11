@@ -62,6 +62,7 @@ export const englishMessages = {
   todaysSpecials: "Today's Specials",
   yourCart: "Your cart",
   cartEmpty: "Your cart is empty.",
+  orderPlaceFailed: "The order could not be placed. Try again.",
   placeOrder: "Place order",
   cartTotal: "Total",
   orderPlaced: "Order placed",

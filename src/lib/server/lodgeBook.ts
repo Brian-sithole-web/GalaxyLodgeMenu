@@ -1,5 +1,6 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import path from "node:path";
 import { defaultAdminEmailAddress } from "@/lib/defaultAdmin";
 import { isValidEmailAddress } from "@/lib/emailAddress";
@@ -34,8 +35,10 @@ type LodgeBookFile = {
 };
 
 const bookPath = path.join(process.cwd(), "data", "lodge-book.json");
+const temporaryBookPath = path.join(tmpdir(), "galaxy-lodge-book.json");
 
 let writeChain: Promise<unknown> = Promise.resolve();
+let memoryBook: LodgeBookFile | null = null;
 let cachedDefaultAdmin: AccountRecord | null = null;
 let cachedDefaultAdminKey = "";
 
@@ -63,26 +66,37 @@ export function updateLodgeBook<T>(change: (book: LodgeBookFile) => { book: Lodg
 
 /** Query. The current shared book. Creates the seed lodge the first time. */
 export async function readLodgeBook(): Promise<LodgeBookFile> {
+  if (memoryBook) {
+    return withDefaultAdmin(memoryBook);
+  }
+
+  const storedBook = (await readBookFile(bookPath)) ?? (await readBookFile(temporaryBookPath));
+  if (storedBook) {
+    memoryBook = storedBook;
+    return withDefaultAdmin(storedBook);
+  }
+
+  const seededBook = withDefaultAdmin(seedBook());
+  memoryBook = seededBook;
+  await writeLodgeBook(seededBook);
+  return seededBook;
+}
+
+/** Helper. Reads one saved book. A missing or broken file is treated as absent. */
+async function readBookFile(filePath: string): Promise<LodgeBookFile | null> {
   try {
-    const storedBook = await readFile(bookPath, "utf8");
+    const storedBook = await readFile(filePath, "utf8");
     const parsedBook = JSON.parse(storedBook) as LodgeBookFile;
     if (!parsedBook.lodge || !parsedBook.catalog) {
-      return withDefaultAdmin(seedBook());
+      return null;
     }
     parsedBook.lodge = normalizeLodgeProfile(parsedBook.lodge);
     parsedBook.accounts = Array.isArray(parsedBook.accounts) ? parsedBook.accounts : [];
     parsedBook.resetTokens = Array.isArray(parsedBook.resetTokens) ? parsedBook.resetTokens : [];
     parsedBook.revision = Number.isInteger(parsedBook.revision) ? parsedBook.revision : 1;
-    return withDefaultAdmin(parsedBook);
+    return parsedBook;
   } catch {
-    const seededBook = withDefaultAdmin(seedBook());
-    try {
-      await writeLodgeBook(seededBook);
-    } catch {
-      // Vercel cannot keep data/lodge-book.json. The admin account still
-      // comes from ADMIN_PASSWORD on this request.
-    }
-    return seededBook;
+    return null;
   }
 }
 
@@ -197,9 +211,28 @@ function withDefaultAdmin(book: LodgeBookFile): LodgeBookFile {
   return { ...book, accounts: [...otherAccounts, defaultAdmin] };
 }
 
+/**
+ * Command. Saves the book where this server can write.
+ * The project data folder is used when it is writable. A host that cannot
+ * keep that folder, such as Vercel, keeps the book in memory and in the
+ * temporary folder so a guest can still place an order.
+ */
 async function writeLodgeBook(book: LodgeBookFile): Promise<void> {
-  await mkdir(path.dirname(bookPath), { recursive: true });
-  await writeFile(bookPath, JSON.stringify(book), "utf8");
+  memoryBook = book;
+  const savedText = JSON.stringify(book);
+  try {
+    await mkdir(path.dirname(bookPath), { recursive: true });
+    await writeFile(bookPath, savedText, "utf8");
+    return;
+  } catch {
+    // The deployed folder is read-only. The temporary folder is tried next.
+  }
+
+  try {
+    await writeFile(temporaryBookPath, savedText, "utf8");
+  } catch {
+    // Memory still holds the order for this server while the request finishes.
+  }
 }
 
 function mergeTables(currentTables: DiningTable[], incomingTables: DiningTable[], removedTableIds: string[]): DiningTable[] {

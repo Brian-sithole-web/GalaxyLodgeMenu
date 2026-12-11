@@ -14,6 +14,15 @@ import { guestLodgeView, updateLodgeBook } from "@/lib/server/lodgeBook";
  * The invoice stays saved when the mailbox cannot accept the letter.
  */
 export async function POST(request: Request) {
+  try {
+    return await placeOrder(request);
+  } catch {
+    return NextResponse.json({ error: "The order could not be placed." }, { status: 500 });
+  }
+}
+
+/** Command. Saves the cart as an invoice, then mails the ordering address. */
+async function placeOrder(request: Request) {
   const body = await readJson(request);
   if (!body) {
     return NextResponse.json({ error: "Rejected." }, { status: 400 });

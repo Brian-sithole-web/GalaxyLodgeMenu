@@ -228,7 +228,7 @@ export function GuestMenu({ initialScreen = "home" }: GuestMenuProps) {
       }),
     });
     if (!response.ok) {
-      setFormError(t("cartEmpty"));
+      setFormError(t("orderPlaceFailed"));
       return;
     }
     const body = (await response.json()) as {
