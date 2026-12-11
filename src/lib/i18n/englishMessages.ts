@@ -356,7 +356,7 @@ export const englishMessages = {
     "Galaxy Lodge will write to {email} about this order and future orders. Press Yes to verify this working email.",
   orderEmailCaptured: "Order updates go to {email}.",
   orderMailSent: "We sent this update to {email}.",
-  orderMailNotConnected: "This update is saved here. Mail is not connected, so nothing was sent to {email}.",
+  orderMailNotConnected: "This update is saved here. The lodge mailbox is not connected, so nothing was sent to {email}.",
   orderMailFailed: "This update is saved here. We could not send it to {email}.",
   taxRate: "Tax %",
   tip: "Tip",

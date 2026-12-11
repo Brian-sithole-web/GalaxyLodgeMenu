@@ -59,11 +59,12 @@ export async function sendOutboundMail(message: OutboundMail): Promise<MailSendR
  */
 function readMailboxSettings(): MailboxSettings | null {
   const host = process.env.ORDER_MAIL_HOST?.trim() ?? "";
-  const fromValue = (process.env.ORDER_MAIL_FROM ?? "").replace(/[\r\n]/g, "").trim();
   const user = process.env.ORDER_MAIL_USER?.trim() ?? "";
-  const password = process.env.ORDER_MAIL_PASSWORD ?? "";
+  const configuredFrom = (process.env.ORDER_MAIL_FROM ?? "").replace(/[\r\n]/g, "").trim();
+  const fromValue = configuredFrom || user;
+  const password = mailboxPassword(process.env.ORDER_MAIL_PASSWORD ?? "");
   const fromAddress = mailboxAddress(fromValue);
-  if (!host || !fromAddress || !user || !password.trim()) {
+  if (!host || !fromAddress || !user || !password) {
     return null;
   }
 
@@ -82,6 +83,19 @@ function readMailboxSettings(): MailboxSettings | null {
     fromAddress,
     fromHeader: fromValue.includes("<") ? fromValue : `Galaxy Lodge <${fromAddress}>`,
   };
+}
+
+/**
+ * Helper. The mailbox password.
+ * A Gmail app password is often copied with spaces between the four groups.
+ * Those spaces are removed so the mailbox receives the 16-letter password.
+ */
+function mailboxPassword(password: string): string {
+  const trimmedPassword = password.trim();
+  if (/^[a-z]{4}(?: [a-z]{4}){3}$/i.test(trimmedPassword)) {
+    return trimmedPassword.replaceAll(" ", "");
+  }
+  return trimmedPassword;
 }
 
 /** Helper. Pulls the address out of `Galaxy Lodge <orders@lodge.example>`. */
